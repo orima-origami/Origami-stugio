@@ -1,10 +1,10 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.2.0';
-import {dist,pt} from './geometry.js?v=2.2.0';
-import {$} from './ui.js?v=2.2.0';
-import * as v from './view.js?v=2.2.0';
-import {click,showPreview,rangePreview,rangeFinish} from './tools.js?v=2.2.0';
+import {state} from './state.js?v=2.3.0';
+import {dist,pt} from './geometry.js?v=2.3.0';
+import {$} from './ui.js?v=2.3.0';
+import * as v from './view.js?v=2.3.0';
+import {click,showPreview,rangePreview,rangeFinish} from './tools.js?v=2.3.0';
 
 export const PEN_LOCK_MS=8000;
 export function fingerAllowed(mode,penDown,lastPenAt,now){
@@ -40,7 +40,13 @@ export function bindInput(){
   function finishEdit(input,p){
     if(input.kind!==state.tool){clearGesturePreview();return;}
     if(input.kind==='range')rangeFinish(input.start,v.paperPoint(p));
-    else if(input.kind!=='pan'){click(v.paperPoint(p));showPreview(v.paperPoint(p));}
+    else if(input.kind!=='pan'){
+      click(v.paperPoint(p));
+      // Mouse hover remains useful. On touch/pen release, remove only the
+      // ephemeral cursor and retain the confirmed construction markers.
+      if(input.pointerType==='mouse')showPreview(v.paperPoint(p));
+      else clearGesturePreview();
+    }
   }
   svg.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;
@@ -53,7 +59,7 @@ export function bindInput(){
         gestureBlocked=true;tap=null;active=null;clearGesturePreview();
         gesture=touches.size===2?center():null;
       }else if(!gestureBlocked&&canTouch()&&!active){
-        tap={id:e.pointerId,kind:state.tool,start:v.paperPoint(p),last:p,startScreen:p};
+        tap={id:e.pointerId,pointerType:'touch',kind:state.tool,start:v.paperPoint(p),last:p,startScreen:p};
         if(tap.kind==='range')rangePreview(tap.start,tap.start);
         else if(tap.kind!=='pan')showPreview(v.paperPoint(p));
       }
