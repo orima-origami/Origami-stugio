@@ -27,3 +27,9 @@ main{display:flex;flex:1;min-height:0;position:relative}#tools,#settings{backgro
  .brand span:first-of-type{display:inline}
  .headerActions{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start}
 }
+
+/* V2.5.0: contextual range selection controls. */
+.rangeCaption{font-size:11px;color:var(--muted);margin:8px 0 4px}
+.rangeChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-bottom:9px}
+.rangeChoices.rangeModes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rangeChoices button{min-width:0;padding:7px 3px;min-height:40px;white-space:nowrap}
