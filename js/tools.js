@@ -1,15 +1,15 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.5';
-import * as g from './geometry.js?v=2.5.5';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.5';
-import {isMultiTool} from './multidivision.js?v=2.5.5';
-import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.5';
-import {nearestLine,snapPoint,snapOnLine,translationAnchor} from './snap.js?v=2.5.5';
-import * as v from './view.js?v=2.5.5';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.5';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.5';
-import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels} from './ui.js?v=2.5.5';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.6';
+import * as g from './geometry.js?v=2.5.6';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.6';
+import {isMultiTool} from './multidivision.js?v=2.5.6';
+import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.6';
+import {nearestLine,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.5.6';
+import * as v from './view.js?v=2.5.6';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.6';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.6';
+import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels} from './ui.js?v=2.5.6';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.5';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.6';
 const selectedTools=['select','multi','range'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -201,13 +201,13 @@ export function beginTranslationDrag(raw){
  if(!hit)return null;
  const moving=new Set(s.indices);
  const targets=state.tool==='move'?state.lines.filter((_,i)=>!moving.has(i)):state.lines;
- return {pending:s,rawStart:raw,anchor:translationAnchor(raw,hit),targets};
+ const anchor=translationAnchor(raw,hit);
+ return {pending:s,rawStart:raw,anchor,snapContext:createTranslationSnapContext(anchor,s.source,targets)};
 }
 function dragSpec(grab,raw){
- const desired=add(grab.anchor,sub(raw,grab.rawStart));
- // Never clamp a destination outside the paper. Invalid placement stays invalid.
- const target=inside(desired)?snapPoint(desired,{source:grab.targets,preferGrid:true}):desired;
- return {target,spec:{kind:state.tool,offset:sub(target,grab.anchor),count:state.tool==='copy'?readNumber('translationCount'):1}};
+ const result=translationSnap(grab.snapContext,sub(raw,grab.rawStart));
+ state.snapTarget=result.snap;
+ return {target:add(grab.anchor,result.offset),spec:{kind:state.tool,offset:result.offset,count:state.tool==='copy'?readNumber('translationCount'):1}};
 }
 export function previewTranslationDrag(grab,raw){
  if(!translationDragActive()||grab?.pending!==state.pending)return;

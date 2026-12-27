@@ -1,7 +1,7 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state} from './state.js?v=2.5.5';
-import {SIZE,EPS,pt,dist,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary} from './geometry.js?v=2.5.5';
+import {state} from './state.js?v=2.5.6';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary} from './geometry.js?v=2.5.6';
 
 const borders=boundary();
 let cacheSource=null,cacheVertices=[];
@@ -136,4 +136,98 @@ export function snapPoint(raw,options){
 }
 export function snapOnLine(raw,l){
   const result=snapOnLineInfo(raw,l);state.snapTarget=result;return result.p;
+}
+
+// A gesture-local spatial index: only actual current destination geometry is
+// inserted. The moving selection is removed by the caller, so erased or
+// moving-away segments cannot be considered. Fixed buckets avoid scanning
+// the entire drawing for each selected endpoint on every pointer move.
+function snapBins(items,bounds){
+  const step=SIZE/16, buckets=new Map();
+  const range=(lo,hi)=>[
+    Math.max(0,Math.floor(lo/step)),Math.min(16,Math.floor(hi/step))
+  ];
+  for(const item of items){
+    const b=bounds(item),[x0,x1]=range(b.x0,b.x1),[y0,y1]=range(b.y0,b.y1);
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){
+      const key=x+':'+y;
+      if(!buckets.has(key))buckets.set(key,[]);
+      buckets.get(key).push(item);
+    }
+  }
+  return (p,r)=>{
+    const [x0,x1]=range(p.x-r,p.x+r),[y0,y1]=range(p.y-r,p.y+r),hits=new Set();
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)
+      for(const item of buckets.get(x+':'+y)||[])hits.add(item);
+    return hits;
+  };
+}
+export function createTranslationSnapContext(anchor,moving,targets){
+  const features=[],seen=new Set();
+  for(const p of [anchor,...moving.flatMap(l=>[l.a,l.b])]){
+    const key=Math.round(p.x/EPS)+':'+Math.round(p.y/EPS);
+    if(!seen.has(key)){seen.add(key);features.push(p);}
+  }
+  return {anchor,features,targets,lineQuery:null,vertexQuery:null};
+}
+// Whole-pattern translation. A contact at ANY selected endpoint translates
+// every selected segment by the same vector. The grab anchor stays exact,
+// avoiding the half-grid error. Grid rounding supplies the tangential position
+// while an existing nearby line supplies its perpendicular alignment.
+export function translationSnap(context,rawOffset){
+  const {anchor,features,targets}=context,desired=add(anchor,rawOffset);
+  let offset=rawOffset,snap={p:desired,kind:'free'};
+  if(!state.snap||!inside(desired))return {offset,snap};
+  const radius=snapRadius();
+  const grid=state.snapGrid?gridPoint(desired):null;
+  const gridActive=!!grid&&(state.gridAlways||dist(grid.p,desired)<=radius);
+  if(gridActive){offset=sub(grid.p,anchor);snap=grid;}
+  if(!state.snapLines&&!state.snapVertices)return {offset,snap};
+  if(state.snapLines&&!context.lineQuery){
+    context.lineQuery=snapBins([...targets,...borders],l=>({
+      x0:Math.min(l.a.x,l.b.x),x1:Math.max(l.a.x,l.b.x),
+      y0:Math.min(l.a.y,l.b.y),y1:Math.max(l.a.y,l.b.y)
+    }));
+  }
+  if(state.snapVertices&&!context.vertexQuery){
+    context.vertexQuery=snapBins(vertexData(targets),v=>({x0:v.p.x,x1:v.p.x,y0:v.p.y,y1:v.p.y}));
+  }
+  let bestVertex=null,bestLine=null;
+  // Distance to the user's unconstrained drag determines which existing
+  // object attracts the pattern, not the position after a grid jump.
+  const better=(old,next)=>!old||next.d<old.d-EPS||
+    (Math.abs(next.d-old.d)<=EPS&&next.correction<old.correction-EPS);
+  for(const feature of features){
+    const rawPoint=add(feature,rawOffset);
+    if(state.snapVertices){
+      for(const v of context.vertexQuery(rawPoint,radius)){
+        const d=dist(rawPoint,v.p);
+        if(d>radius)continue;
+        const next={d,correction:d,offset:sub(v.p,feature),snap:v};
+        if(better(bestVertex,next))bestVertex=next;
+      }
+    }
+    if(state.snapLines){
+      for(const l of context.lineQuery(rawPoint,radius)){
+        const projected=project(rawPoint,l),d=dist(rawPoint,projected);
+        if(d>radius)continue;
+        let p=projected,kind='line';
+        if(gridActive){
+          // Preserve the grid component along the destination line as far
+          // as its finite segment permits; no arbitrary along-line drift.
+          const onGrid=gridCrossings(l,rawPoint,radius).filter(c=>dist(c.p,gridPoint(c.p).p)<=EPS);
+          const lattice=nearest(rawPoint,onGrid,radius);
+          if(lattice){p=lattice.p;kind='grid-line';}
+          else p=project(add(feature,offset),l);
+        }
+        const next={d,correction:dist(rawPoint,p),offset:sub(p,feature),snap:{p,kind}};
+        if(better(bestLine,next))bestLine=next;
+      }
+    }
+  }
+  // Close real vertices take priority; otherwise the nearest finite segment
+  // may snap. A nearby line can override the grid in its perpendicular axis.
+  const vertexWins=bestVertex&&(!bestLine||bestVertex.d<=Math.min(radius,5/state.zoom)||bestVertex.d<=bestLine.d+EPS);
+  const chosen=vertexWins?bestVertex:bestLine;
+  return chosen?{offset:chosen.offset,snap:chosen.snap}:{offset,snap};
 }
