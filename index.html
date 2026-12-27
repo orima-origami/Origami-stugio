@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.2.0"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.3.0"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.2</span><span id="projectName">無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.3</span><span id="projectName">無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示">☰</button>
   <details class="fileMenu"><summary>ファイル ▾</summary><div class="menu" id="fileMenu">
@@ -28,7 +28,7 @@
  <section id="workspace" aria-label="展開図">
   <svg id="canvas" xmlns="http://www.w3.org/2000/svg" aria-label="作図領域">
    <g id="scene"><rect id="paper" width="600" height="600" fill="#fff" stroke="#222" vector-effect="non-scaling-stroke"/>
-    <g id="grid"></g><g id="creases"></g><g id="vertices"></g><g id="selection"></g><g id="markers"></g><g id="measureLayer"></g><g id="preview"></g>
+    <g id="grid"></g><g id="creases"></g><g id="vertices"></g><g id="selection"></g><g id="markers"></g><g id="measureLayer"></g><g id="preview"></g><g id="constructionPoints" aria-hidden="true"></g>
    </g>
   </svg>
   <div class="canvasControls"><button data-action="zoomOut">−</button><button data-action="fit" id="zoomLabel">100%</button><button data-action="zoomIn">＋</button></div>
@@ -44,6 +44,7 @@
    <label class="check"><input id="showGrid" type="checkbox" checked>グリッド表示</label>
    <label class="check"><input id="showVertices" type="checkbox" checked>頂点・交点表示</label>
    <div id="vertexLegend" class="vertexLegend"><span><i></i>端点</span><span><i></i>交点</span></div>
+   <label class="check"><input id="showConstructionPoints" type="checkbox" checked>作図中の選択点マーク</label>
    <label class="check"><input id="snap" type="checkbox" checked>スナップ</label>
    <div id="snapOptions">
     <label class="check"><input id="snapVertices" type="checkbox" checked>頂点・交点</label>
@@ -68,7 +69,7 @@
 <input id="backupFileInput" type="file" accept=".json,application/json" hidden>
 <dialog id="projectDialog"></dialog><dialog id="backupDialog"></dialog>
 <script type="module">
-import('./js/main.js?v=2.2.0').catch(error => {
+import('./js/main.js?v=2.3.0').catch(error => {
   console.error('Origami Studio startup:', error);
   document.getElementById('status').textContent = '起動エラー：' + (error?.message || String(error));
 });
