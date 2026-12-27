@@ -1,8 +1,8 @@
-import {state,copy,replaceLines,selectedLines} from './state.js';
-import * as g from './geometry.js';
-import {nearestLine,snapPoint,snapOnLine} from './snap.js';
-import * as v from './view.js';
-import {$,labels,hints,status} from './ui.js';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.1.1';
+import * as g from './geometry.js?v=2.1.1';
+import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.1.1';
+import * as v from './view.js?v=2.1.1';
+import {$,labels,hints,status} from './ui.js?v=2.1.1';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
 const selectedTools=['select','multi','range'],ops=['copy','move','mirror','rotate'];
 const typed=l=>({...l,type:state.attribute});
