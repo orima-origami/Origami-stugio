@@ -1,13 +1,14 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.5.3';
-import {dist,pt} from './geometry.js?v=2.5.3';
-import {$} from './ui.js?v=2.5.3';
-import * as v from './view.js?v=2.5.3';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.5.3';
-import {click,showPreview,rangePreview,rangeFinish} from './tools.js?v=2.5.3';
+import {state} from './state.js?v=2.5.4';
+import {dist,pt} from './geometry.js?v=2.5.4';
+import {$} from './ui.js?v=2.5.4';
+import * as v from './view.js?v=2.5.4';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.5.4';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.5.4';
 
 export const PEN_LOCK_MS=8000;
+const TAP_SLOP=4; // CSS pixels, independent of paper zoom
 export function fingerAllowed(mode,penDown,lastPenAt,now){
   return mode==='touch'||(mode==='auto'&&!penDown&&now-lastPenAt>=PEN_LOCK_MS);
 }
@@ -23,7 +24,7 @@ export function bindInput(){
   // the drawing mid-drag cannot commit a stale selection on pointer release.
   const selectionCurrent=input=>input.kind===state.tool&&input.rangeRevision===state.rangeRevision&&input.lineSource===state.lines&&input.startZoom===state.zoom&&input.startOffset.x===state.offset.x&&input.startOffset.y===state.offset.y;
   const rangeCurrent=input=>input.kind==='range'&&selectionCurrent(input);
-  const groupTap=input=>input.kind==='typeSelect'||input.kind==='chain'||EDIT_TOOLS.includes(input.kind);
+  const groupTap=input=>input.kind==='typeSelect'||input.kind==='chain'||input.kind==='multi'||EDIT_TOOLS.includes(input.kind);
   const dragState=p=>({startScreen:p,rangeRevision:state.rangeRevision,lineSource:state.lines,startZoom:state.zoom,startOffset:{...state.offset}});
   const canTouch=()=>fingerAllowed(state.inputMode,state.penDown,state.lastPenAt,performance.now());
   function notePen(){
@@ -32,13 +33,22 @@ export function bindInput(){
   }
   const center=()=>{const [a,b]=[...touches.values()];return{p:pt((a.x+b.x)/2,(a.y+b.y)/2),d:dist(a,b)};};
   function clearGesturePreview(){v.clearPreview();}
-  function begin(e,p){
-    active={id:e.pointerId,kind:state.tool,start:v.paperPoint(p),last:p,pointerType:e.pointerType,...dragState(p)};
-    if(active.kind==='range')rangePreview(active.start,active.start);
-    else if(active.kind!=='pan')showPreview(v.paperPoint(p));
+  function beginGesture(e,p){
+    const start=v.paperPoint(p),input={id:e.pointerId,kind:state.tool,start,last:p,pointerType:e.pointerType,...dragState(p),travelled:false,translation:translationDragActive()};
+    if(input.translation){
+      v.clearPreview();
+      input.grab=beginTranslationDrag(start);
+      if(input.grab)previewTranslationDrag(input.grab,start);
+    }else if(input.kind==='range')rangePreview(start,start);
+    else if(input.kind!=='pan')showPreview(start);
+    return input;
   }
+  function track(input,p){if(dist(input.startScreen,p)>=TAP_SLOP)input.travelled=true;}
+  function begin(e,p){active=beginGesture(e,p);}
   function move(e,p){
     if(active?.id===e.pointerId){
+      track(active,p);
+      if(active.translation){if(selectionCurrent(active)&&active.grab)previewTranslationDrag(active.grab,v.paperPoint(p));return;}
       if(active.kind==='pan'){state.offset.x+=p.x-active.last.x;state.offset.y+=p.y-active.last.y;active.last=p;v.transform();return;}
       if(active.kind==='range'){if(rangeCurrent(active))rangePreview(active.start,v.paperPoint(p));return;}
       if(groupTap(active)&&!selectionCurrent(active))return;
@@ -47,6 +57,13 @@ export function bindInput(){
   }
   function finishEdit(input,p){
     if(input.kind!==state.tool||(groupTap(input)&&!selectionCurrent(input))){clearGesturePreview();return;}
+    if(input.translation){
+      const distance=dist(input.startScreen,p);
+      if(input.grab&&distance>=TAP_SLOP)finishTranslationDrag(input.grab,v.paperPoint(p));
+      else if(!input.travelled&&distance<TAP_SLOP)translationDragTap(input.start);
+      clearGesturePreview();return;
+    }
+    if(input.kind==='multi'&&(input.travelled||dist(input.startScreen,p)>=TAP_SLOP)){clearGesturePreview();return;}
     if(input.kind==='range'){
       if(rangeCurrent(input)&&dist(input.startScreen,p)>=3)rangeFinish(input.start,v.paperPoint(p));
       else clearGesturePreview();
@@ -70,9 +87,7 @@ export function bindInput(){
         gestureBlocked=true;tap=null;active=null;clearGesturePreview();
         gesture=touches.size===2?center():null;
       }else if(!gestureBlocked&&canTouch()&&!active){
-        tap={id:e.pointerId,pointerType:'touch',kind:state.tool,start:v.paperPoint(p),last:p,...dragState(p)};
-        if(tap.kind==='range')rangePreview(tap.start,tap.start);
-        else if(tap.kind!=='pan')showPreview(v.paperPoint(p));
+        tap=beginGesture(e,p);
       }
       return;
     }
@@ -95,7 +110,9 @@ export function bindInput(){
         gesture=current;return;
       }
       if(tap?.id===e.pointerId&&touches.size===1&&!gestureBlocked&&canTouch()){
-        if(tap.kind==='pan'){state.offset.x+=p.x-tap.last.x;state.offset.y+=p.y-tap.last.y;v.transform();}
+        track(tap,p);
+        if(tap.translation){if(selectionCurrent(tap)&&tap.grab)previewTranslationDrag(tap.grab,v.paperPoint(p));}
+        else if(tap.kind==='pan'){state.offset.x+=p.x-tap.last.x;state.offset.y+=p.y-tap.last.y;v.transform();}
         else if(tap.kind==='range'){if(rangeCurrent(tap))rangePreview(tap.start,v.paperPoint(p));}
         else if(!groupTap(tap)||selectionCurrent(tap))showPreview(v.paperPoint(p));
         tap.last=p;
@@ -134,7 +151,7 @@ export function bindInput(){
   svg.addEventListener('pointerleave',()=>{if(!active&&!tap)clearGesturePreview();});
   svg.addEventListener('wheel',e=>{e.preventDefault();v.clearPreview();v.zoomAt(Math.exp(-e.deltaY*.0015),v.local(e));},{passive:false});
   $('inputMode').addEventListener('change',()=>{
-    tap=null;clearGesturePreview();inputStatus();
+    tap=null;active=null;clearGesturePreview();inputStatus();
   });
   window.addEventListener('blur',()=>{touches.clear();gesture=null;active=null;tap=null;gestureBlocked=false;state.penDown=false;inputStatus();clearGesturePreview();});
 }

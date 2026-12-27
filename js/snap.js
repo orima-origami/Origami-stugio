@@ -1,7 +1,7 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state} from './state.js?v=2.5.3';
-import {SIZE,EPS,pt,dist,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary} from './geometry.js?v=2.5.3';
+import {state} from './state.js?v=2.5.4';
+import {SIZE,EPS,pt,dist,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary} from './geometry.js?v=2.5.4';
 
 const borders=boundary();
 let cacheSource=null,cacheVertices=[];
