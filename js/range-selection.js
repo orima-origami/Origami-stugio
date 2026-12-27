@@ -1,5 +1,6 @@
 // Pure rectangle selection; coordinates are in paper units, not screen pixels.
-import {EPS} from './geometry.js?v=2.5.1';
+import {EPS} from './geometry.js?v=2.5.2';
+import {chainIndices} from './line-selection.js?v=2.5.2';
 
 export function rangeBounds(a,b){
  return {x0:Math.min(a.x,b.x),x1:Math.max(a.x,b.x),y0:Math.min(a.y,b.y),y1:Math.max(a.y,b.y)};
@@ -27,6 +28,19 @@ export function rangeIndices(lines,a,b,kind='cross'){
   if(kind==='cross'?segmentCrossesRange(l,r):contains(l.a,r)&&contains(l.b,r))hits.push(i);
  }
  return hits;
+}
+// Attribute filtering applies both to rectangle seeds and to continuation.
+export function rangeSelectionIndices(lines,a,b,{kind='cross',types=null,expand=false,sameType=false,resolveChain}={}){
+ const allowed=types==null?null:new Set(types);
+ const seeds=rangeIndices(lines,a,b,kind).filter(i=>!allowed||allowed.has(lines[i].type));
+ if(!expand||!seeds.length)return seeds;
+ const hits=new Set(seeds),covered=new Set();
+ for(const i of seeds){
+  if(covered.has(i))continue;
+  const chain=resolveChain?resolveChain(i):chainIndices(lines,i,{sameType,types:allowed});
+  for(const j of chain){hits.add(j);covered.add(j);}
+ }
+ return [...hits].sort((a,b)=>a-b);
 }
 export function combineSelection(current,hits,mode='replace'){
  if(mode==='add')return new Set([...current,...hits]);

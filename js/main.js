@@ -1,18 +1,21 @@
-import {state,history} from './state.js?v=2.5.1';
-import {checkTheorem} from './geometry.js?v=2.5.1';
-import {$,status,bindPanels} from './ui.js?v=2.5.1';
-import * as v from './view.js?v=2.5.1';
-import * as t from './tools.js?v=2.5.1';
-import {setMultiCount} from './multi-tool.js?v=2.5.1';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.5.1';
-import * as s from './storage.js?v=2.5.1';
-import {bindInput,inputStatus} from './input.js?v=2.5.1';
+import {state,history} from './state.js?v=2.5.2';
+import {checkTheorem} from './geometry.js?v=2.5.2';
+import {$,status,bindPanels} from './ui.js?v=2.5.2';
+import * as v from './view.js?v=2.5.2';
+import * as t from './tools.js?v=2.5.2';
+import {setMultiCount} from './multi-tool.js?v=2.5.2';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.5.2';
+import * as s from './storage.js?v=2.5.2';
+import {bindInput,inputStatus} from './input.js?v=2.5.2';
 function theorem(mode){const r=checkTheorem(state.lines,mode);state.marks=r.bad.map(p=>({...p,color:mode==='M'?'#ff6600':'#9c36e0'}));v.render();$('result').textContent=r.conflict?'山谷の異なる折り線が重複しています':(mode==='M'?'前川定理':'川崎定理')+'：'+r.checked.length+'頂点、違反 '+r.bad.length+'箇所。'+(r.checked.length&&!r.bad.length?'局所条件を満たしています。':'');status($('result').textContent);}
 const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{state.marks=[];v.render();$('result').textContent='';},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:s.exportSVG,fold:s.exportFOLD,backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
 for(const b of document.querySelectorAll('[data-tool]'))b.onclick=()=>t.setTool(b.dataset.tool);
 for(const b of document.querySelectorAll('[data-attribute]'))b.onclick=()=>t.setAttribute(b.dataset.attribute);
 for(const b of document.querySelectorAll('[data-range-hit]'))b.onclick=()=>{t.setRangeHit(b.dataset.rangeHit);s.saveSettings();};
+for(const b of document.querySelectorAll('[data-range-type]'))b.onclick=()=>{t.toggleRangeType(b.dataset.rangeType);s.saveSettings();};
+if($('rangeTypesAll'))$('rangeTypesAll').onclick=()=>{t.setRangeTypes(['M','V','U']);s.saveSettings();};
+if($('rangeExpand'))$('rangeExpand').onchange=()=>{t.setRangeExpand($('rangeExpand').checked);s.saveSettings();};
 for(const b of document.querySelectorAll('[data-range-mode]'))b.onclick=()=>t.setRangeMode(b.dataset.rangeMode);
 for(const b of document.querySelectorAll('[data-select-type]'))b.onclick=()=>t.selectByAttribute(b.dataset.selectType);
 if($('chainSameType'))$('chainSameType').onchange=()=>{t.setChainSameType($('chainSameType').checked);s.saveSettings();};
@@ -48,6 +51,9 @@ if($('multiDivideCount')){
 }
 $('backupFileInput').onchange=async e=>{await s.backupRead(e.target.files[0]);e.target.value='';};
 bindPanels(v.fit,group=>{
+ // Opening Draw always starts a fresh two-point operation.
+ if(group==='draw'){t.cancel();t.setTool('draw');return;}
+
  // Leaving the division list cancels the entire division tool, even if
  // no reference line has been chosen yet. Return to non-destructive selection.
  if(group!=='divide'&&['divide','ratio','split'].includes(state.tool)){

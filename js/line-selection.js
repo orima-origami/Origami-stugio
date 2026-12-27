@@ -1,5 +1,5 @@
 // Attribute and connected collinear selection (no geometry is modified).
-import {EPS,dist,unit,sub,cross,dot} from './geometry.js?v=2.5.1';
+import {EPS,dist,unit,sub,cross,dot} from './geometry.js?v=2.5.2';
 
 export function attributeIndices(lines,type){
  if(!['M','V','U'].includes(type))return [];
@@ -11,15 +11,16 @@ export function attributeIndices(lines,type){
 // Project only genuinely collinear segments to the seed's supporting line.
 // Merge touching/overlapping projected intervals, then return just the
 // connected component containing the seed. A bend or a gap is not followed.
-export function chainIndices(lines,seedIndex,{sameType=false}={}){
+export function chainIndices(lines,seedIndex,{sameType=false,types=null}={}){
+ const allowed=types==null?null:new Set(types);
  const seed=lines[seedIndex];
- if(!seed)return [];
+ if(!seed||(allowed&&!allowed.has(seed.type)))return [];
  const direction=unit(sub(seed.b,seed.a));
  if(!direction)return [];
  const intervals=[];
  for(let i=0;i<lines.length;i++){
   const l=lines[i];
-  if(sameType&&l.type!==seed.type)continue;
+  if((allowed&&!allowed.has(l.type))||(sameType&&l.type!==seed.type))continue;
   if(dist(l.a,l.b)<=EPS)continue;
   const a=sub(l.a,seed.a),b=sub(l.b,seed.a);
   if(Math.abs(cross(direction,a))>EPS||Math.abs(cross(direction,b))>EPS)continue;

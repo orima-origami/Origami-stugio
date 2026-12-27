@@ -1,10 +1,10 @@
-import {state,selectedLines} from './state.js?v=2.5.1';
-import {SIZE,pt,clamp,dist} from './geometry.js?v=2.5.1';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.1';
-import {$,labels,selectionModeTools} from './ui.js?v=2.5.1';
-import {vertexData} from './snap.js?v=2.5.1';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.1';
-import {isMultiTool,partsKey,at} from './multidivision.js?v=2.5.1';
+import {state,selectedLines} from './state.js?v=2.5.2';
+import {SIZE,pt,clamp,dist} from './geometry.js?v=2.5.2';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.2';
+import {$,labels,selectionModeTools} from './ui.js?v=2.5.2';
+import {vertexData} from './snap.js?v=2.5.2';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.2';
+import {isMultiTool,partsKey,at} from './multidivision.js?v=2.5.2';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -99,7 +99,13 @@ export function renderRangeOptions(){
  options.hidden=state.tool!=='range';
  const modes=$('selectionModeOptions'),chain=$('chainOptions'),types=$('typeSelectionOptions');
  if(modes)modes.hidden=!selectionModeTools.includes(state.tool);
- if(chain)chain.hidden=state.tool!=='chain';
+ if(chain)chain.hidden=state.tool!=='chain'&&!(state.tool==='range'&&state.rangeExpand);
+ if($('rangeExpand'))$('rangeExpand').checked=state.rangeExpand;
+ if($('rangeTypesAll'))$('rangeTypesAll').disabled=state.rangeTypes.length===3;
+ for(const b of document.querySelectorAll('[data-range-type]')){
+  const active=state.rangeTypes.includes(b.dataset.rangeType);
+  b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
+ }
  if(types)types.hidden=state.tool!=='typeSelect';
  if($('chainSameType'))$('chainSameType').checked=state.chainSameType;
  for(const [attr,key] of [['range-hit','rangeHit'],['range-mode','rangeMode']]){

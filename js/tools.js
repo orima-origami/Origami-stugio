@@ -1,20 +1,24 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.1';
-import * as g from './geometry.js?v=2.5.1';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.1';
-import {isMultiTool} from './multidivision.js?v=2.5.1';
-import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.1';
-import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.5.1';
-import * as v from './view.js?v=2.5.1';
-import {rangeBounds,rangeIndices,combineSelection} from './range-selection.js?v=2.5.1';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.1';
-import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels} from './ui.js?v=2.5.1';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.2';
+import * as g from './geometry.js?v=2.5.2';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.2';
+import {isMultiTool} from './multidivision.js?v=2.5.2';
+import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.2';
+import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.5.2';
+import * as v from './view.js?v=2.5.2';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.2';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.2';
+import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels} from './ui.js?v=2.5.2';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
 const selectedTools=['select','multi','range'],ops=['copy','move','mirror','rotate'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
 function selectionHint(){
  const tool=state.tool;
- if(tool==='range')return rangeHint(state.rangeHit,state.rangeMode);
+ if(tool==='range'){
+  if(!state.rangeTypes.length)return '対象属性を1つ以上選択してください';
+  const details=[state.rangeTypes.length===3?'':state.rangeTypes.map(t=>creaseTypeLabels[t]).join('・'),state.rangeExpand?'連続線分まで':''].filter(Boolean);
+  return rangeHint(state.rangeHit,state.rangeMode)+(details.length?'（'+details.join('／')+'）':'');
+ }
  if(selectionModeTools.includes(tool))return rangeModeLabels[state.rangeMode]+'：'+hints[tool];
  return hints[tool]||'操作を取り消しました';
 }
@@ -38,7 +42,20 @@ export function setTool(tool){
 export function setRangeHit(hit){
  if(!['contain','cross'].includes(hit))return;
  state.rangeHit=hit;state.rangeRevision++;v.clearPreview();v.renderRangeOptions();
- if(state.tool==='range')status(rangeHint(state.rangeHit,state.rangeMode));
+ if(state.tool==='range')status(selectionHint());
+}
+export function setRangeTypes(types){
+ state.rangeTypes=['M','V','U'].filter(type=>types.includes(type));
+ state.rangeRevision++;v.clearPreview();v.renderRangeOptions();
+ if(state.tool==='range')status(selectionHint());
+}
+export function toggleRangeType(type){
+ if(!['M','V','U'].includes(type))return;
+ setRangeTypes(state.rangeTypes.includes(type)?state.rangeTypes.filter(t=>t!==type):[...state.rangeTypes,type]);
+}
+export function setRangeExpand(on){
+ state.rangeExpand=!!on;state.rangeRevision++;v.clearPreview();v.renderRangeOptions();
+ if(state.tool==='range')status(selectionHint());
 }
 export function setRangeMode(mode){
  if(!['replace','add','subtract'].includes(mode))return;
@@ -47,7 +64,7 @@ export function setRangeMode(mode){
 }
 export function setChainSameType(on){
  state.chainSameType=!!on;state.rangeRevision++;v.clearPreview();v.renderRangeOptions();
- if(state.tool==='chain')status(selectionHint());
+ if(state.tool==='chain'||state.tool==='range')status(selectionHint());
 }
 export function selectByAttribute(type){
  if(state.tool!=='typeSelect'||!['M','V','U'].includes(type))return;
@@ -148,13 +165,33 @@ export function showPreview(raw){
  if(wantsPoint)v.renderSnapTarget();
  else state.snapTarget=null;
 }
+// Reuse individual chains during a drag, invalidated on geometry/filter changes.
+let rangeChainCache=null;
+function rangeHits(a,b){
+ // All three attributes selected retains the previous all-lines behavior,
+ // including any stored boundary edges. Partial filters are explicit.
+ const types=state.rangeTypes.length===3?null:state.rangeTypes;
+ const key=state.rangeTypes.join('')+':'+state.chainSameType;
+ if(!rangeChainCache||rangeChainCache.source!==state.lines||rangeChainCache.key!==key){
+  rangeChainCache={source:state.lines,key,chains:new Map()};
+ }
+ const resolveChain=i=>{
+  const cache=rangeChainCache.chains;
+  if(!cache.has(i)){
+   if(cache.size>=64)cache.delete(cache.keys().next().value);
+   cache.set(i,chainIndices(state.lines,i,{sameType:state.chainSameType,types}));
+  }
+  return cache.get(i);
+ };
+ return rangeSelectionIndices(state.lines,a,b,{kind:state.rangeHit,types,expand:state.rangeExpand,sameType:state.chainSameType,resolveChain});
+}
 const rangeColors={replace:'#2563eb',add:'#16a34a',subtract:'#d97706'};
 export function rangePreview(a,b){
  v.clearPreview();
  const r=rangeBounds(a,b),color=rangeColors[state.rangeMode];
  v.el('rect',{x:r.x0,y:r.y0,width:r.x1-r.x0,height:r.y1-r.y0,fill:color,'fill-opacity':.10,stroke:color,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},v.preview());
  // One preview path for all affected lines, avoiding a DOM node per crease.
- previewSelectionHits(rangeIndices(state.lines,a,b,state.rangeHit));
+ previewSelectionHits(rangeHits(a,b));
 }
 function previewSelectionHits(hits){
  const color=rangeColors[state.rangeMode];
@@ -164,7 +201,8 @@ function previewSelectionHits(hits){
  if(d)v.el('path',{d,fill:'none',stroke:color,'stroke-width':3.6,'stroke-dasharray':'5 3','stroke-linecap':'round','vector-effect':'non-scaling-stroke'},v.preview());
 }
 export function rangeFinish(a,b){
- applySelection(rangeIndices(state.lines,a,b,state.rangeHit),'範囲');
+ if(!state.rangeTypes.length){v.clearPreview();status(selectionHint());return;}
+ applySelection(rangeHits(a,b),'範囲');
 }
 function applySelection(hits,description){
  const before=state.selected.size,mode=state.rangeMode;
