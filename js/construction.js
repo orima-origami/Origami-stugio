@@ -1,6 +1,6 @@
 // Confirmed construction points are derived from the pending operation,
 // never from the transient cursor/snap preview or the saved crease pattern.
-import {SIZE,clamp,inside,dist,pt} from './geometry.js?v=2.4.0';
+import {SIZE,clamp,inside,dist,pt} from './geometry.js?v=2.4.1';
 
 export function confirmedPoints(tool,pending){
  if(!pending)return [];

@@ -1,10 +1,10 @@
-import {state,selectedLines} from './state.js?v=2.4.0';
-import {SIZE,pt,clamp,dist} from './geometry.js?v=2.4.0';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.4.0';
-import {$,labels} from './ui.js?v=2.4.0';
-import {vertexData} from './snap.js?v=2.4.0';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.4.0';
-import {isMultiTool,partsKey,at} from './multidivision.js?v=2.4.0';
+import {state,selectedLines} from './state.js?v=2.4.1';
+import {SIZE,pt,clamp,dist} from './geometry.js?v=2.4.1';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.4.1';
+import {$,labels} from './ui.js?v=2.4.1';
+import {vertexData} from './snap.js?v=2.4.1';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.4.1';
+import {isMultiTool,partsKey,at} from './multidivision.js?v=2.4.1';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}

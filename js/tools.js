@@ -1,11 +1,11 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.4.0';
-import * as g from './geometry.js?v=2.4.0';
-import {prepareGeometryEdit} from './topology.js?v=2.4.0';
-import {isMultiTool} from './multidivision.js?v=2.4.0';
-import {clickMulti,previewMulti} from './multi-tool.js?v=2.4.0';
-import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.4.0';
-import * as v from './view.js?v=2.4.0';
-import {$,labels,hints,status} from './ui.js?v=2.4.0';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.4.1';
+import * as g from './geometry.js?v=2.4.1';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.4.1';
+import {isMultiTool} from './multidivision.js?v=2.4.1';
+import {clickMulti,previewMulti} from './multi-tool.js?v=2.4.1';
+import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.4.1';
+import * as v from './view.js?v=2.4.1';
+import {$,labels,hints,status} from './ui.js?v=2.4.1';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
 const selectedTools=['select','multi','range'],ops=['copy','move','mirror','rotate'];
 const typed=l=>({...l,type:state.attribute});
@@ -15,18 +15,35 @@ export function setTool(tool){state.tool=tool;cancel();v.renderUI();}
 export function setAttribute(type){state.attribute=type;v.renderUI();}
 function finish(next,selection=[],msg='作図しました'){replaceLines(next,selection);v.clearPreview();v.render();status(msg);}
 // Commit a geometric edit and all its intersection splits as one history step.
-function finishGeometry(next,selection=[],msg='作図しました'){
+function finishGeometry(next,selection=[],msg='作図しました',{overwrite=false}={}){
  const original=new Set(state.lines);
- const changed=next.flatMap((l,i)=>original.has(l)?[]:[i]);
- const result=prepareGeometryEdit(next,changed,{autoSplit:state.autoSplit,selection});
- if(!result.ok){
+ let changed=next.flatMap((l,i)=>original.has(l)?[]:[i]), overwrittenCount=0;
+ const reject=result=>{
   status(result.differentType?'異なる種類の線分と重複するため配置できません':'既存の線分と重複するため配置できません');
   return false;
+ };
+ if(overwrite){
+  const r=prepareOverwrite(next,changed,{selection});
+  if(!r.ok)return reject(r);
+  next=r.lines;changed=r.changed;selection=r.selection;overwrittenCount=r.overwrittenCount;
  }
- finish(result.lines,result.selection,msg+(result.splitCount?'（自動分割：+'+result.splitCount+'本）':''));
+ const result=prepareGeometryEdit(next,changed,{autoSplit:state.autoSplit,selection});
+ if(!result.ok)return reject(result);
+ if(overwrittenCount&&samePattern(state.lines,result.lines)){
+  state.pending=null;v.clearPreview();v.render();status('同じ線分のため変更はありません');
+  return true;
+ }
+ finish(result.lines,result.selection,msg+(overwrittenCount?'（重複部分を上書き）':'')+(result.splitCount?'（自動分割：+'+result.splitCount+'本）':''));
  return true;
 }
-function addOne(l){if(!l||dist(l.a,l.b)<EPS){status('異なる点を指定してください');return false;}if(state.lines.some(x=>sameLine(x,l))){status('同じ位置に線分があります');return false;}return finishGeometry([...state.lines,l],[]);}
+function finishDrawing(next,selection=[],msg='作図しました'){
+ return finishGeometry(next,selection,msg,{overwrite:state.overwriteLines});
+}
+function addOne(l){
+ if(!l||dist(l.a,l.b)<EPS){status('異なる点を指定してください');return false;}
+ if(!state.overwriteLines&&state.lines.some(x=>sameLine(x,l))){status('同じ位置に線分があります');return false;}
+ return finishDrawing([...state.lines,l],[]);
+}
 function divideAt(s,points){const original=state.lines[s.index];const parts=segments(original,points);if(parts.length<=1){status('分割可能な位置がありません');return;}const next=[...state.lines];next.splice(s.index,1,...parts);finish(next,[],parts.length+'本に分割しました');}
 function count(id,min,max,fallback){const n=Math.max(min,Math.min(max,Math.round(Number($(id).value)||fallback)));$(id).value=n;return n;}
 function rangeParams(l,a,b){const n=count('divideCount',2,128,3),x=g.param(a,l),y=g.param(b,l);return Array.from({length:n+1},(_,i)=>Math.min(x,y)+Math.abs(y-x)*i/n);}
@@ -38,9 +55,9 @@ function operationClick(raw){const s=state.pending;if(!s?.source){status('線分
 export function click(raw){
  try{commitClick(raw);}finally{v.renderConstructionPoints();v.renderMultiGuides();}
 }
-function commitClick(raw){const tool=state.tool;if(tool==='pan'||tool==='range')return;if(selectedTools.includes(tool)){const hit=nearestLine(raw);if(tool==='select')state.selected.clear();if(hit){if(tool==='multi'&&state.selected.has(hit.index))state.selected.delete(hit.index);else state.selected.add(hit.index);}v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(tool==='delete'){const hit=nearestLine(raw);if(hit)finish(state.lines.filter((_,i)=>i!==hit.index),[],'線分を削除しました');return;}if(!inside(raw))return;if(isMultiTool(tool)){clickMulti(raw,finishGeometry);return;}if(ops.includes(tool)){operationClick(raw);return;}const s=newPending(),p=getPoint(raw);
+function commitClick(raw){const tool=state.tool;if(tool==='pan'||tool==='range')return;if(selectedTools.includes(tool)){const hit=nearestLine(raw);if(tool==='select')state.selected.clear();if(hit){if(tool==='multi'&&state.selected.has(hit.index))state.selected.delete(hit.index);else state.selected.add(hit.index);}v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(tool==='delete'){const hit=nearestLine(raw);if(hit)finish(state.lines.filter((_,i)=>i!==hit.index),[],'線分を削除しました');return;}if(!inside(raw))return;if(isMultiTool(tool)){clickMulti(raw,finishDrawing);return;}if(ops.includes(tool)){operationClick(raw);return;}const s=newPending(),p=getPoint(raw);
  if(tool==='draw'){if(!s.points.length){s.points.push(p);status('終点を指定');}else addOne(line(s.points[0],p,state.attribute));return;}
- if(tool==='extend'){if(!s.ray){const hit=nearestLine(raw);if(!hit){status('線分を選択してください');return;}const l=hit.line,fromA=dist(raw,l.a)<dist(raw,l.b),origin=fromA?l.a:l.b,other=fromA?l.b:l.a,ray=clip(origin,sub(origin,other),true,l.type);if(!ray){status('この方向には延長できません');return;}Object.assign(s,{ray,index:hit.index,fromA,origin});status('延長先を指定');return;}const q=snapOnLine(raw,s.ray);if(dist(q,s.origin)<EPS){status('延長先を指定してください');return;}const old=state.lines[s.index],l=s.fromA?line(q,old.b,old.type):line(old.a,q,old.type);if(state.lines.some((x,i)=>i!==s.index&&sameLine(x,l))){status('同じ位置に線分があります');return;}const next=[...state.lines];next[s.index]=l;finishGeometry(next,[],'指定位置まで延長しました');return;}
+ if(tool==='extend'){if(!s.ray){const hit=nearestLine(raw);if(!hit){status('線分を選択してください');return;}const l=hit.line,fromA=dist(raw,l.a)<dist(raw,l.b),origin=fromA?l.a:l.b,other=fromA?l.b:l.a,ray=clip(origin,sub(origin,other),true,l.type);if(!ray){status('この方向には延長できません');return;}Object.assign(s,{ray,index:hit.index,fromA,origin});status('延長先を指定');return;}const q=snapOnLine(raw,s.ray);if(dist(q,s.origin)<EPS){status('延長先を指定してください');return;}const old=state.lines[s.index],l=s.fromA?line(q,old.b,old.type):line(old.a,q,old.type);if(!state.overwriteLines&&state.lines.some((x,i)=>i!==s.index&&sameLine(x,l))){status('同じ位置に線分があります');return;}const next=[...state.lines];next[s.index]=l;finishDrawing(next,[],'指定位置まで延長しました');return;}
  if(tool==='divide'){if(!s.ref){const hit=nearestLine(raw);if(!hit){status('基準線分を選択');return;}Object.assign(s,{ref:hit.line,index:hit.index});status('等分範囲の開始点を指定');return;}const q=snapOnLine(raw,s.ref);if(!s.first){s.first=q;status('等分範囲の終了点を指定');return;}if(dist(s.first,q)<EPS){status('異なる点を指定');return;}divideAt(s,rangeParams(s.ref,s.first,q));return;}
  if(tool==='ratio'||tool==='split'){const hit=nearestLine(raw);if(!hit){status('線分を選択してください');return;}s.index=hit.index;if(tool==='split'){divideAt(s,splitParams(hit.line,state.lines,hit.index));return;}const a=Number($('ratioA').value),b=Number($('ratioB').value);if(!(a>0&&b>0&&Number.isFinite(a+b))){status('正の比率を指定してください');return;}let t=a/(a+b);if(dist(raw,hit.line.b)<dist(raw,hit.line.a))t=1-t;divideAt(s,[t]);return;}
  if(tool==='bisector'){if(s.bis){const ray=bisectorRay(s.bis,raw);if(!ray){status('用紙内の方向を指定');return;}const q=snapOnLine(raw,ray);addOne(line(s.bis.origin,q,state.attribute));return;}if(s.points.length&&dist(p,s.points.at(-1))<EPS){status('異なる点を指定');return;}s.points.push(p);if(s.points.length<3){status(s.points.length===1?'角の頂点を指定':'3点目を指定');return;}s.bis=bisector(...s.points);if(!s.bis){cancel();status('作図できない角です。3点を指定し直してください');return;}status(s.bis.straight?'垂線の方向と終点を指定':'二等分線の終点を指定');return;}
