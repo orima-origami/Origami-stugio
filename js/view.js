@@ -1,11 +1,11 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.5.4';
-import {state,selectedLines} from './state.js?v=2.5.4';
-import {SIZE,pt,clamp,dist} from './geometry.js?v=2.5.4';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.4';
-import {$,labels,selectionModeTools} from './ui.js?v=2.5.4';
-import {vertexData} from './snap.js?v=2.5.4';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.4';
-import {isMultiTool,partsKey,at} from './multidivision.js?v=2.5.4';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.5.5';
+import {state,selectedLines} from './state.js?v=2.5.5';
+import {SIZE,pt,clamp,dist} from './geometry.js?v=2.5.5';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.5';
+import {$,labels,selectionModeTools} from './ui.js?v=2.5.5';
+import {vertexData} from './snap.js?v=2.5.5';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.5';
+import {isMultiTool,partsKey,at} from './multidivision.js?v=2.5.5';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -118,12 +118,14 @@ export function renderRangeOptions(){
 }
 export function renderTransformOptions(){
  const box=$('transformOptions');if(!box)return;
- const active=EDIT_TOOLS.includes(state.tool)&&!!state.pending?.source;
+ const active=EDIT_TOOLS.includes(state.tool)&&(state.tool==='move'||!!state.pending?.source);
  box.hidden=!active;
  const translate=active&&['copy','move'].includes(state.tool),rotation=active&&['rotate','rotateMove'].includes(state.tool);
  $('translationOptions').hidden=!translate;
  $('translationCountOptions').hidden=state.tool!=='copy';
  $('translationNumeric').hidden=!translate||$('translationMethod').value!=='numeric';
+ if($('numericApply'))$('numericApply').disabled=!state.pending?.source;
+ if($('numericPreview'))$('numericPreview').disabled=!state.pending?.source;
  $('mirrorOptions').hidden=!active||state.tool!=='mirror';
  $('rotateOptions').hidden=!rotation;
  $('rotationCountOptions').hidden=state.tool!=='rotate';

@@ -1,7 +1,7 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state} from './state.js?v=2.5.4';
-import {SIZE,EPS,pt,dist,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary} from './geometry.js?v=2.5.4';
+import {state} from './state.js?v=2.5.5';
+import {SIZE,EPS,pt,dist,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary} from './geometry.js?v=2.5.5';
 
 const borders=boundary();
 let cacheSource=null,cacheVertices=[];
@@ -10,9 +10,9 @@ const candidate=(p,kind)=>({p:bound(p),kind});
 export const snapRadius=()=>state.snapTolerance/Math.max(state.zoom,1e-9);
 
 // Cache and deduplicate vertices by a tolerance-aware spatial hash.
-export function vertexData(){
-  if(cacheSource===state.lines)return cacheVertices;
-  const source=state.lines, points=[], buckets=new Map(), step=EPS;
+export function vertexData(source=state.lines){
+  if(cacheSource===source)return cacheVertices;
+  const points=[], buckets=new Map(), step=EPS;
   const key=(x,y)=>x+','+y;
   function insert(p,kind){
     if(!inside(p))return;
@@ -90,18 +90,31 @@ export function snapOnLineInfo(raw,l){
   if(state.snapGrid)cs.push(...gridCrossings(l,p,radius));
   return nearest(p,cs,radius)||{p,kind:'guide'};
 }
-export function snapPointInfo(raw){
+// Grab an exact feature rather than a free midpoint between grid points.
+// Snapping an arbitrary midpoint to the lattice shifts the real endpoints.
+export function translationAnchor(raw,l){
+  const p=project(raw,l);
+  if(!state.snap)return p;
+  const candidates=[candidate(l.a,'endpoint'),candidate(l.b,'endpoint')];
+  if(state.snapGrid){
+    for(const c of gridCrossings(l,p,SIZE*2)){
+      if(dist(c.p,gridPoint(c.p).p)<=EPS)candidates.push(c);
+    }
+  }
+  return nearest(p,candidates,Infinity).p;
+}
+export function snapPointInfo(raw,{source=state.lines,preferGrid=false}={}){
   if(!state.snap)return {p:bound(raw),kind:'free'};
   const radius=snapRadius(),cs=[],projections=[];
   if(state.snapVertices){
-    const v=nearest(raw,vertexData(),radius);
+    const v=nearest(raw,vertexData(source),radius);
     // A very close real vertex takes precedence over the grid.
     if(v&&dist(raw,v.p)<=Math.min(radius,5/state.zoom))return v;
     if(v)cs.push(v);
   }
   if(state.snapGrid)cs.push(gridPoint(raw));
   if(state.snapLines){
-    for(const l of [...state.lines,...borders]){
+    for(const l of [...source,...borders]){
       const p=project(raw,l);
       if(dist(raw,p)>radius)continue;
       projections.push(candidate(p,'line'));
@@ -110,14 +123,16 @@ export function snapPointInfo(raw){
   }
   const exact=nearest(raw,cs,radius);
   if(exact)return exact;
+  // Always-grid translation does not fall back to an arbitrary projection.
+  if(preferGrid&&state.snapGrid&&state.gridAlways)return gridPoint(raw);
   const projection=nearest(raw,projections,radius);
   if(projection)return projection;
   // Preserve V2.0 grid workflow: when grid snapping is enabled,
   // even a tap far from a grid point goes to the nearest grid point.
   return state.snapGrid&&state.gridAlways?gridPoint(raw):{p:bound(raw),kind:'free'};
 }
-export function snapPoint(raw){
-  const result=snapPointInfo(raw);state.snapTarget=result;return result.p;
+export function snapPoint(raw,options){
+  const result=snapPointInfo(raw,options);state.snapTarget=result;return result.p;
 }
 export function snapOnLine(raw,l){
   const result=snapOnLineInfo(raw,l);state.snapTarget=result;return result.p;

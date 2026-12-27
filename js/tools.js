@@ -1,20 +1,21 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.4';
-import * as g from './geometry.js?v=2.5.4';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.4';
-import {isMultiTool} from './multidivision.js?v=2.5.4';
-import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.4';
-import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.5.4';
-import * as v from './view.js?v=2.5.4';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.4';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.4';
-import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels} from './ui.js?v=2.5.4';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.5';
+import * as g from './geometry.js?v=2.5.5';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.5';
+import {isMultiTool} from './multidivision.js?v=2.5.5';
+import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.5';
+import {nearestLine,snapPoint,snapOnLine,translationAnchor} from './snap.js?v=2.5.5';
+import * as v from './view.js?v=2.5.5';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.5';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.5';
+import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels} from './ui.js?v=2.5.5';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.4';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.5';
 const selectedTools=['select','multi','range'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
 function selectionHint(){
  const tool=state.tool;
+ if(tool==='move'&&!state.selected.size)return '移動する線分をタップして選択';
  if(tool==='range'){
   if(!state.rangeTypes.length)return '対象属性を1つ以上選択してください';
   const details=[state.rangeTypes.length===3?'':state.rangeTypes.map(t=>creaseTypeLabels[t]).join('・'),state.rangeExpand?'連続線分まで':''].filter(Boolean);
@@ -120,6 +121,7 @@ const mirrorMode=()=>$('mirrorMethod')?.value==='line'?'line':'points';
 const readNumber=id=>{const raw=$(id)?.value;return raw!=null&&String(raw).trim()!==''?Number(raw):NaN;};
 const isMoving=()=>state.tool==='move'||state.tool==='rotateMove';
 function operationHint(){
+ if(state.tool==='move'&&!state.selected.size)return '移動する線分をタップして選択';
  if(['copy','move'].includes(state.tool)&&translationMode()==='drag')return '選択した線分をドラッグして配置';
  if(['copy','move'].includes(state.tool)&&translationMode()==='numeric')return 'グリッド単位で横・縦の移動量を指定';
  if(state.tool==='mirror'&&mirrorMode()==='line')return '対称軸にする既存の線分を選択';
@@ -155,12 +157,18 @@ function commitPlacement(s,spec){
  const {plan}=placement(s,spec,state.autoSplit);
  if(!plan.ok){status(editError[plan.reason]);return false;}
  finish(plan.lines,plan.selection,plan.placedCount+'本を配置しました'+(plan.overwrittenCount?'（重複部分を上書き）':'')+(plan.splitCount?'（自動分割：+'+plan.splitCount+'本）':''));
- state.tool='multi';v.renderUI();return true;
+ if(state.tool==='move'){
+  // Refresh the source using the actual result, including intersection splits.
+  state.pending=operationSource();state.rangeRevision++;v.renderUI();
+  status(plan.placedCount+'本を移動しました。'+operationHint());
+ }else{state.tool='multi';v.renderUI();}
+ return true;
 }
+function operationSource(){return state.selected.size?{points:[],indices:[...state.selected],source:copy(selectedLines())}:null;}
 export function startOperation(tool){
  if(!state.selected.size){status('線分を選択してください');return;}
  setTool(tool);
- state.pending={points:[],indices:[...state.selected],source:copy(selectedLines())};
+ state.pending=operationSource();
  // Each new operation begins with direct dragging (translation) or a line axis
  // (reflection), with safe overwrite OFF. Point/numeric options remain.
  if($('translationMethod'))$('translationMethod').value='drag';
@@ -170,8 +178,8 @@ export function startOperation(tool){
  v.renderTransformOptions();status(operationHint());
 }
 export function updateOperationOptions(resetPoints=false){
- if(!ops.includes(state.tool)||!state.pending?.source)return;
- if(resetPoints)state.pending.points=[];
+ if(!ops.includes(state.tool)||(!state.pending?.source&&state.tool!=='move'))return;
+ if(resetPoints&&state.pending)state.pending.points=[];
  state.rangeRevision++;v.clearPreview();v.renderTransformOptions();
  if(resetPoints)status(operationHint());
  if(['copy','move'].includes(state.tool)&&translationMode()==='numeric')previewNumericPlacement();
@@ -179,23 +187,26 @@ export function updateOperationOptions(resetPoints=false){
 // A grab is stored in the pointer gesture, not in the document. The grabbed
 // point is on a selected crease; the raw pointer offset is preserved.
 export function translationDragActive(){
- return ['copy','move'].includes(state.tool)&&translationMode()==='drag'&&!!state.pending?.source;
+ return ['copy','move'].includes(state.tool)&&translationMode()==='drag'&&(state.tool==='move'||!!state.pending?.source);
 }
 export function beginTranslationDrag(raw){
  if(!translationDragActive())return null;
- const s=state.pending;
+ const s=state.pending||(state.tool==='move'?(state.pending=operationSource()):null);
+ if(!s?.source)return null;
  let hit=null,best=12/Math.max(state.zoom,1e-9);
  for(const l of s.source){
   const d=g.lineDist(raw,l);
   if(d<best){best=d;hit=l;}
  }
  if(!hit)return null;
- return {pending:s,rawStart:raw,anchor:snapOnLine(raw,hit)};
+ const moving=new Set(s.indices);
+ const targets=state.tool==='move'?state.lines.filter((_,i)=>!moving.has(i)):state.lines;
+ return {pending:s,rawStart:raw,anchor:translationAnchor(raw,hit),targets};
 }
 function dragSpec(grab,raw){
  const desired=add(grab.anchor,sub(raw,grab.rawStart));
  // Never clamp a destination outside the paper. Invalid placement stays invalid.
- const target=inside(desired)?getPoint(desired):desired;
+ const target=inside(desired)?snapPoint(desired,{source:grab.targets,preferGrid:true}):desired;
  return {target,spec:{kind:state.tool,offset:sub(target,grab.anchor),count:state.tool==='copy'?readNumber('translationCount'):1}};
 }
 export function previewTranslationDrag(grab,raw){
@@ -215,8 +226,17 @@ export function finishTranslationDrag(grab,raw){
  const {spec}=dragSpec(grab,raw);
  return commitPlacement(grab.pending,spec);
 }
+function moveSelectionTap(raw){
+ const hit=nearestLine(raw);
+ if(!hit){cancel();status(operationHint());return;}
+ // A tap on a different crease selects it; a tap on the grabbed group keeps it.
+ if(!state.selected.has(hit.index))state.selected=new Set([hit.index]);
+ state.pending=operationSource();state.rangeRevision++;
+ v.clearPreview();v.renderSelection();v.renderMeasurements();v.renderUI();status(operationHint());
+}
 export function translationDragTap(raw){
  if(!translationDragActive())return;
+ if(state.tool==='move'){moveSelectionTap(raw);return;}
  if(!nearestLine(raw)){cancel();setTool('multi');return;}
  status(operationHint());
 }
@@ -236,6 +256,7 @@ export function rotateAboutPaperCenter(){
  commitPlacement(s,getSpec(s,pt(SIZE/2,SIZE/2)));
 }
 function operationClick(raw){
+ if(state.tool==='move'&&(!state.pending?.source||translationMode()==='numeric')){moveSelectionTap(raw);return;}
  const s=state.pending;if(!s?.source){status('線分を選択して編集メニューから開始してください');return;}
  const tool=state.tool;
  if(['copy','move'].includes(tool)&&translationMode()!=='points'){status(operationHint());return;}
