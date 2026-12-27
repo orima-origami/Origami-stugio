@@ -1,26 +1,43 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.4.3';
-import * as g from './geometry.js?v=2.4.3';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.4.3';
-import {isMultiTool} from './multidivision.js?v=2.4.3';
-import {clickMulti,previewMulti} from './multi-tool.js?v=2.4.3';
-import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.4.3';
-import * as v from './view.js?v=2.4.3';
-import {$,labels,hints,status} from './ui.js?v=2.4.3';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.0';
+import * as g from './geometry.js?v=2.5.0';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.0';
+import {isMultiTool} from './multidivision.js?v=2.5.0';
+import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.0';
+import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.5.0';
+import * as v from './view.js?v=2.5.0';
+import {rangeBounds,rangeIndices,combineSelection} from './range-selection.js?v=2.5.0';
+import {$,labels,hints,status,rangeHint} from './ui.js?v=2.5.0';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
 const selectedTools=['select','multi','range'],ops=['copy','move','mirror','rotate'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
 // Reset only the in-progress operation when starting another tool/edit.
-function resetPending(){state.pending=null;v.clearPreview();status(hints[state.tool]||'操作を取り消しました');}
+function resetPending(){
+ state.pending=null;state.rangeRevision++;v.clearPreview();
+ status(state.tool==='range'?rangeHint(state.rangeHit,state.rangeMode):hints[state.tool]||'操作を取り消しました');
+}
 // Explicit cancellation also clears every selected crease, measurement, and highlight.
 export function cancel(){
  const hadSelection=state.selected.size>0;
- state.selected.clear();
- resetPending();
+ state.selected.clear();state.rangeMode='replace';
+ resetPending();v.renderRangeOptions();
  v.renderSelection();v.renderMeasurements();
  if(hadSelection)status('選択を解除しました');
 }
-export function setTool(tool){state.tool=tool;resetPending();v.renderUI();}
+export function setTool(tool){
+ if(tool!=='range'||state.tool!=='range')state.rangeMode='replace';
+ state.tool=tool;resetPending();v.renderUI();
+}
+export function setRangeHit(hit){
+ if(!['contain','cross'].includes(hit))return;
+ state.rangeHit=hit;state.rangeRevision++;v.clearPreview();v.renderRangeOptions();
+ if(state.tool==='range')status(rangeHint(state.rangeHit,state.rangeMode));
+}
+export function setRangeMode(mode){
+ if(!['replace','add','subtract'].includes(mode))return;
+ state.rangeMode=mode;state.rangeRevision++;v.clearPreview();v.renderRangeOptions();
+ if(state.tool==='range')status(rangeHint(state.rangeHit,state.rangeMode));
+}
 export function setAttribute(type){state.attribute=type;v.renderUI();}
 function finish(next,selection=[],msg='作図しました'){replaceLines(next,selection);v.clearPreview();v.render();status(msg);}
 // Commit a geometric edit and all its intersection splits as one history step.
@@ -93,6 +110,23 @@ export function showPreview(raw){
  if(wantsPoint)v.renderSnapTarget();
  else state.snapTarget=null;
 }
-export function rangePreview(a,b){v.clearPreview();v.el('rect',{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(a.x-b.x),height:Math.abs(a.y-b.y),fill:'#16b866','fill-opacity':.12,stroke:'#16b866','stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},v.preview());}
-export function rangeFinish(a,b){state.selected.clear();const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minY=Math.min(a.y,b.y),maxY=Math.max(a.y,b.y);const contains=p=>p.x>=minX-EPS&&p.x<=maxX+EPS&&p.y>=minY-EPS&&p.y<=maxY+EPS;state.lines.forEach((l,i)=>{if(contains(l.a)&&contains(l.b))state.selected.add(i);});v.clearPreview();v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を範囲選択');}
+const rangeColors={replace:'#2563eb',add:'#16a34a',subtract:'#d97706'};
+export function rangePreview(a,b){
+ v.clearPreview();
+ const r=rangeBounds(a,b),color=rangeColors[state.rangeMode];
+ v.el('rect',{x:r.x0,y:r.y0,width:r.x1-r.x0,height:r.y1-r.y0,fill:color,'fill-opacity':.10,stroke:color,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},v.preview());
+ // One preview path for all affected lines, avoiding a DOM node per crease.
+ const hits=rangeIndices(state.lines,a,b,state.rangeHit);
+ const affected=hits.filter(i=>state.rangeMode==='subtract'?state.selected.has(i):state.rangeMode==='add'?!state.selected.has(i):true);
+ let d='';
+ for(const i of affected){const l=state.lines[i];d+='M'+l.a.x+' '+l.a.y+'L'+l.b.x+' '+l.b.y+' ';}
+ if(d)v.el('path',{d,fill:'none',stroke:color,'stroke-width':3.6,'stroke-dasharray':'5 3','stroke-linecap':'round','vector-effect':'non-scaling-stroke'},v.preview());
+}
+export function rangeFinish(a,b){
+ const hits=rangeIndices(state.lines,a,b,state.rangeHit),before=state.selected.size,mode=state.rangeMode;
+ state.selected=combineSelection(state.selected,hits,mode);
+ v.clearPreview();v.renderSelection();v.renderMeasurements();
+ const n=state.selected.size;
+ status(mode==='add'?'選択追加：'+(n-before)+'本（合計 '+n+'本）':mode==='subtract'?'選択除外：'+(before-n)+'本（合計 '+n+'本）':n+'本を範囲選択');
+}
 export function edit(action){if(ops.includes(action)){startOperation(action);return;}resetPending();if(action==='all'||action==='none'){state.selected=action==='all'?new Set(state.lines.map((_,i)=>i)):new Set();v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(action==='splitAll'){const next=splitAll(state.lines);if(JSON.stringify(next)===JSON.stringify(state.lines)){status('分割・整理できる線分はありません');return;}finish(next,[],'全交点分割：'+next.length+'本');return;}if(action==='clear'){if(state.lines.length&&confirm('すべての折り線を削除しますか？'))finish([],[],'全消去しました');return;}if(!state.selected.size)return;if(action==='deleteSelected'){finish(state.lines.filter((_,i)=>!state.selected.has(i)),[],'選択線分を削除しました');return;}if(action==='flip'||action==='changeAttribute'){const next=state.lines.map((l,i)=>!state.selected.has(i)?l:{...l,type:action==='changeAttribute'?state.attribute:l.type==='M'?'V':l.type==='V'?'M':l.type});finish(next,[...state.selected],'線の種類を変更しました');}}

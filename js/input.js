@@ -1,10 +1,10 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.4.3';
-import {dist,pt} from './geometry.js?v=2.4.3';
-import {$} from './ui.js?v=2.4.3';
-import * as v from './view.js?v=2.4.3';
-import {click,showPreview,rangePreview,rangeFinish} from './tools.js?v=2.4.3';
+import {state} from './state.js?v=2.5.0';
+import {dist,pt} from './geometry.js?v=2.5.0';
+import {$} from './ui.js?v=2.5.0';
+import * as v from './view.js?v=2.5.0';
+import {click,showPreview,rangePreview,rangeFinish} from './tools.js?v=2.5.0';
 
 export const PEN_LOCK_MS=8000;
 export function fingerAllowed(mode,penDown,lastPenAt,now){
@@ -18,6 +18,10 @@ export function inputStatus(){
 export function bindInput(){
   const svg=$('canvas'),touches=new Map();
   let gesture=null,active=null,tap=null,gestureBlocked=false,penTimer=null;
+  // Capture a revision at drag start so cancelling, changing mode or replacing
+  // the drawing mid-drag cannot commit a stale selection on pointer release.
+  const rangeCurrent=input=>input.kind==='range'&&state.tool==='range'&&input.rangeRevision===state.rangeRevision&&input.lineSource===state.lines&&input.startZoom===state.zoom&&input.startOffset.x===state.offset.x&&input.startOffset.y===state.offset.y;
+  const dragState=p=>({startScreen:p,rangeRevision:state.rangeRevision,lineSource:state.lines,startZoom:state.zoom,startOffset:{...state.offset}});
   const canTouch=()=>fingerAllowed(state.inputMode,state.penDown,state.lastPenAt,performance.now());
   function notePen(){
     state.lastPenAt=performance.now();clearTimeout(penTimer);inputStatus();
@@ -26,20 +30,23 @@ export function bindInput(){
   const center=()=>{const [a,b]=[...touches.values()];return{p:pt((a.x+b.x)/2,(a.y+b.y)/2),d:dist(a,b)};};
   function clearGesturePreview(){v.clearPreview();}
   function begin(e,p){
-    active={id:e.pointerId,kind:state.tool,start:v.paperPoint(p),last:p,pointerType:e.pointerType};
+    active={id:e.pointerId,kind:state.tool,start:v.paperPoint(p),last:p,pointerType:e.pointerType,...dragState(p)};
     if(active.kind==='range')rangePreview(active.start,active.start);
     else if(active.kind!=='pan')showPreview(v.paperPoint(p));
   }
   function move(e,p){
     if(active?.id===e.pointerId){
       if(active.kind==='pan'){state.offset.x+=p.x-active.last.x;state.offset.y+=p.y-active.last.y;active.last=p;v.transform();return;}
-      if(active.kind==='range'){rangePreview(active.start,v.paperPoint(p));return;}
+      if(active.kind==='range'){if(rangeCurrent(active))rangePreview(active.start,v.paperPoint(p));return;}
     }
     if(touches.size<2)showPreview(v.paperPoint(p));
   }
   function finishEdit(input,p){
     if(input.kind!==state.tool){clearGesturePreview();return;}
-    if(input.kind==='range')rangeFinish(input.start,v.paperPoint(p));
+    if(input.kind==='range'){
+      if(rangeCurrent(input)&&dist(input.startScreen,p)>=3)rangeFinish(input.start,v.paperPoint(p));
+      else clearGesturePreview();
+    }
     else if(input.kind!=='pan'){
       click(v.paperPoint(p));
       // Mouse hover remains useful. On touch/pen release, remove only the
@@ -59,7 +66,7 @@ export function bindInput(){
         gestureBlocked=true;tap=null;active=null;clearGesturePreview();
         gesture=touches.size===2?center():null;
       }else if(!gestureBlocked&&canTouch()&&!active){
-        tap={id:e.pointerId,pointerType:'touch',kind:state.tool,start:v.paperPoint(p),last:p,startScreen:p};
+        tap={id:e.pointerId,pointerType:'touch',kind:state.tool,start:v.paperPoint(p),last:p,...dragState(p)};
         if(tap.kind==='range')rangePreview(tap.start,tap.start);
         else if(tap.kind!=='pan')showPreview(v.paperPoint(p));
       }
@@ -85,7 +92,7 @@ export function bindInput(){
       }
       if(tap?.id===e.pointerId&&touches.size===1&&!gestureBlocked&&canTouch()){
         if(tap.kind==='pan'){state.offset.x+=p.x-tap.last.x;state.offset.y+=p.y-tap.last.y;v.transform();}
-        else if(tap.kind==='range')rangePreview(tap.start,v.paperPoint(p));
+        else if(tap.kind==='range'){if(rangeCurrent(tap))rangePreview(tap.start,v.paperPoint(p));}
         else showPreview(v.paperPoint(p));
         tap.last=p;
       }
