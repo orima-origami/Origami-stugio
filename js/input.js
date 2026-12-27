@@ -1,10 +1,10 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.5.0';
-import {dist,pt} from './geometry.js?v=2.5.0';
-import {$} from './ui.js?v=2.5.0';
-import * as v from './view.js?v=2.5.0';
-import {click,showPreview,rangePreview,rangeFinish} from './tools.js?v=2.5.0';
+import {state} from './state.js?v=2.5.1';
+import {dist,pt} from './geometry.js?v=2.5.1';
+import {$} from './ui.js?v=2.5.1';
+import * as v from './view.js?v=2.5.1';
+import {click,showPreview,rangePreview,rangeFinish} from './tools.js?v=2.5.1';
 
 export const PEN_LOCK_MS=8000;
 export function fingerAllowed(mode,penDown,lastPenAt,now){
@@ -20,7 +20,9 @@ export function bindInput(){
   let gesture=null,active=null,tap=null,gestureBlocked=false,penTimer=null;
   // Capture a revision at drag start so cancelling, changing mode or replacing
   // the drawing mid-drag cannot commit a stale selection on pointer release.
-  const rangeCurrent=input=>input.kind==='range'&&state.tool==='range'&&input.rangeRevision===state.rangeRevision&&input.lineSource===state.lines&&input.startZoom===state.zoom&&input.startOffset.x===state.offset.x&&input.startOffset.y===state.offset.y;
+  const selectionCurrent=input=>input.kind===state.tool&&input.rangeRevision===state.rangeRevision&&input.lineSource===state.lines&&input.startZoom===state.zoom&&input.startOffset.x===state.offset.x&&input.startOffset.y===state.offset.y;
+  const rangeCurrent=input=>input.kind==='range'&&selectionCurrent(input);
+  const groupTap=input=>input.kind==='typeSelect'||input.kind==='chain';
   const dragState=p=>({startScreen:p,rangeRevision:state.rangeRevision,lineSource:state.lines,startZoom:state.zoom,startOffset:{...state.offset}});
   const canTouch=()=>fingerAllowed(state.inputMode,state.penDown,state.lastPenAt,performance.now());
   function notePen(){
@@ -38,11 +40,12 @@ export function bindInput(){
     if(active?.id===e.pointerId){
       if(active.kind==='pan'){state.offset.x+=p.x-active.last.x;state.offset.y+=p.y-active.last.y;active.last=p;v.transform();return;}
       if(active.kind==='range'){if(rangeCurrent(active))rangePreview(active.start,v.paperPoint(p));return;}
+      if(groupTap(active)&&!selectionCurrent(active))return;
     }
     if(touches.size<2)showPreview(v.paperPoint(p));
   }
   function finishEdit(input,p){
-    if(input.kind!==state.tool){clearGesturePreview();return;}
+    if(input.kind!==state.tool||(groupTap(input)&&!selectionCurrent(input))){clearGesturePreview();return;}
     if(input.kind==='range'){
       if(rangeCurrent(input)&&dist(input.startScreen,p)>=3)rangeFinish(input.start,v.paperPoint(p));
       else clearGesturePreview();
@@ -93,7 +96,7 @@ export function bindInput(){
       if(tap?.id===e.pointerId&&touches.size===1&&!gestureBlocked&&canTouch()){
         if(tap.kind==='pan'){state.offset.x+=p.x-tap.last.x;state.offset.y+=p.y-tap.last.y;v.transform();}
         else if(tap.kind==='range'){if(rangeCurrent(tap))rangePreview(tap.start,v.paperPoint(p));}
-        else showPreview(v.paperPoint(p));
+        else if(!groupTap(tap)||selectionCurrent(tap))showPreview(v.paperPoint(p));
         tap.last=p;
       }
       return;

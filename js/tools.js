@@ -1,20 +1,27 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.0';
-import * as g from './geometry.js?v=2.5.0';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.0';
-import {isMultiTool} from './multidivision.js?v=2.5.0';
-import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.0';
-import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.5.0';
-import * as v from './view.js?v=2.5.0';
-import {rangeBounds,rangeIndices,combineSelection} from './range-selection.js?v=2.5.0';
-import {$,labels,hints,status,rangeHint} from './ui.js?v=2.5.0';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.1';
+import * as g from './geometry.js?v=2.5.1';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.1';
+import {isMultiTool} from './multidivision.js?v=2.5.1';
+import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.1';
+import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.5.1';
+import * as v from './view.js?v=2.5.1';
+import {rangeBounds,rangeIndices,combineSelection} from './range-selection.js?v=2.5.1';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.1';
+import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels} from './ui.js?v=2.5.1';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
 const selectedTools=['select','multi','range'],ops=['copy','move','mirror','rotate'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
+function selectionHint(){
+ const tool=state.tool;
+ if(tool==='range')return rangeHint(state.rangeHit,state.rangeMode);
+ if(selectionModeTools.includes(tool))return rangeModeLabels[state.rangeMode]+'：'+hints[tool];
+ return hints[tool]||'操作を取り消しました';
+}
 // Reset only the in-progress operation when starting another tool/edit.
 function resetPending(){
  state.pending=null;state.rangeRevision++;v.clearPreview();
- status(state.tool==='range'?rangeHint(state.rangeHit,state.rangeMode):hints[state.tool]||'操作を取り消しました');
+ status(selectionHint());
 }
 // Explicit cancellation also clears every selected crease, measurement, and highlight.
 export function cancel(){
@@ -25,7 +32,7 @@ export function cancel(){
  if(hadSelection)status('選択を解除しました');
 }
 export function setTool(tool){
- if(tool!=='range'||state.tool!=='range')state.rangeMode='replace';
+ if(tool!==state.tool||!selectionModeTools.includes(tool))state.rangeMode='replace';
  state.tool=tool;resetPending();v.renderUI();
 }
 export function setRangeHit(hit){
@@ -36,7 +43,22 @@ export function setRangeHit(hit){
 export function setRangeMode(mode){
  if(!['replace','add','subtract'].includes(mode))return;
  state.rangeMode=mode;state.rangeRevision++;v.clearPreview();v.renderRangeOptions();
- if(state.tool==='range')status(rangeHint(state.rangeHit,state.rangeMode));
+ if(selectionModeTools.includes(state.tool))status(selectionHint());
+}
+export function setChainSameType(on){
+ state.chainSameType=!!on;state.rangeRevision++;v.clearPreview();v.renderRangeOptions();
+ if(state.tool==='chain')status(selectionHint());
+}
+export function selectByAttribute(type){
+ if(state.tool!=='typeSelect'||!['M','V','U'].includes(type))return;
+ applySelection(attributeIndices(state.lines,type),creaseTypeLabels[type]+'を');
+}
+let chainCache=null;
+function connectedHits(index){
+ if(chainCache?.source===state.lines&&chainCache.index===index&&chainCache.sameType===state.chainSameType)return chainCache.hits;
+ const hits=chainIndices(state.lines,index,{sameType:state.chainSameType});
+ chainCache={source:state.lines,index,sameType:state.chainSameType,hits};
+ return hits;
 }
 export function setAttribute(type){state.attribute=type;v.renderUI();}
 function finish(next,selection=[],msg='作図しました'){replaceLines(next,selection);v.clearPreview();v.render();status(msg);}
@@ -81,7 +103,17 @@ function operationClick(raw){const s=state.pending;if(!s?.source){status('線分
 export function click(raw){
  try{commitClick(raw);}finally{v.renderConstructionPoints();v.renderMultiGuides();}
 }
-function commitClick(raw){const tool=state.tool;if(tool==='pan'||tool==='range')return;if(selectedTools.includes(tool)){const hit=nearestLine(raw);if(tool==='select')state.selected.clear();if(hit){if(tool==='multi'&&state.selected.has(hit.index))state.selected.delete(hit.index);else state.selected.add(hit.index);}v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(tool==='delete'){const hit=nearestLine(raw);if(hit)finish(state.lines.filter((_,i)=>i!==hit.index),[],'線分を削除しました');return;}if(!inside(raw))return;if(isMultiTool(tool)){clickMulti(raw,finishDrawing);return;}if(ops.includes(tool)){operationClick(raw);return;}const s=newPending(),p=getPoint(raw);
+function commitClick(raw){const tool=state.tool;if(tool==='pan'||tool==='range')return;
+ if(tool==='typeSelect'){
+  const hit=nearestLine(raw);
+  if(hit)selectByAttribute(hit.line.type);else status(selectionHint());
+  return;
+ }
+ if(tool==='chain'){
+  const hit=nearestLine(raw);
+  applySelection(hit?connectedHits(hit.index):[],'連続線分を');return;
+ }
+ if(selectedTools.includes(tool)){const hit=nearestLine(raw);if(tool==='select')state.selected.clear();if(hit){if(tool==='multi'&&state.selected.has(hit.index))state.selected.delete(hit.index);else state.selected.add(hit.index);}v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(tool==='delete'){const hit=nearestLine(raw);if(hit)finish(state.lines.filter((_,i)=>i!==hit.index),[],'線分を削除しました');return;}if(!inside(raw))return;if(isMultiTool(tool)){clickMulti(raw,finishDrawing);return;}if(ops.includes(tool)){operationClick(raw);return;}const s=newPending(),p=getPoint(raw);
  if(tool==='draw'){if(!s.points.length){s.points.push(p);status('終点を指定');}else addOne(line(s.points[0],p,state.attribute));return;}
  if(tool==='extend'){if(!s.ray){const hit=nearestLine(raw);if(!hit){status('線分を選択してください');return;}const l=hit.line,fromA=dist(raw,l.a)<dist(raw,l.b),origin=fromA?l.a:l.b,other=fromA?l.b:l.a,ray=clip(origin,sub(origin,other),true,l.type);if(!ray){status('この方向には延長できません');return;}Object.assign(s,{ray,index:hit.index,fromA,origin});status('延長先を指定');return;}const q=snapOnLine(raw,s.ray);if(dist(q,s.origin)<EPS){status('延長先を指定してください');return;}const old=state.lines[s.index],l=s.fromA?line(q,old.b,old.type):line(old.a,q,old.type);if(!state.overwriteLines&&state.lines.some((x,i)=>i!==s.index&&sameLine(x,l))){status('同じ位置に線分があります');return;}const next=[...state.lines];next[s.index]=l;finishDrawing(next,[],'指定位置まで延長しました');return;}
  if(tool==='divide'){if(!s.ref){const hit=nearestLine(raw);if(!hit){status('基準線分を選択');return;}Object.assign(s,{ref:hit.line,index:hit.index});status('等分範囲の開始点を指定');return;}const q=snapOnLine(raw,s.ref);if(!s.first){s.first=q;status('等分範囲の終了点を指定');return;}if(dist(s.first,q)<EPS){status('異なる点を指定');return;}divideAt(s,rangeParams(s.ref,s.first,q));return;}
@@ -90,7 +122,13 @@ function commitClick(raw){const tool=state.tool;if(tool==='pan'||tool==='range')
  if(['perpBisector','perpendicular','parallel'].includes(tool)){if(s.guide){const q=snapOnLine(raw,s.guide);if(!s.first){s.first=q;status('作図範囲の終点を指定');return;}addOne(line(s.first,q,state.attribute));return;}if(!s.points.length){s.points.push(p);status(tool==='perpBisector'?'2点目を指定':'基準となる線分を選択');return;}if(tool==='perpBisector'){s.guide=perpBisector(s.points[0],p,state.attribute);if(!s.guide){status('異なる2点を指定');return;}s.points.push(p);}else{const hit=nearestLine(raw,true);if(!hit){status('基準線分を選択してください');return;}s.ref=hit.line;const d=sub(hit.line.b,hit.line.a);s.guide=clip(s.points[0],tool==='perpendicular'?normal(d):d,false,state.attribute);if(!s.guide){status('作図できません');return;}}status('作図範囲の始点を指定');return;}
 }
 function bisectorRay(b,raw){let d=b.dir;if(b.straight&&dot(sub(raw,b.origin),d)<0)d=mul(d,-1);return clip(b.origin,d,true,state.attribute);}
-function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(!inside(raw)&&tool!=='range')return;if(isMultiTool(tool)){previewMulti(raw);return;}if(['select','multi','delete','extend','divide','ratio','split'].includes(tool)&&!s.ray&&!s.ref){const hit=nearestLine(raw);if(hit){v.highlight(hit.line);if(tool==='extend')v.mark(dist(raw,hit.line.a)<dist(raw,hit.line.b)?hit.line.a:hit.line.b,'#ff9900');if(tool==='split')splitParams(hit.line,state.lines,hit.index).forEach(t=>v.mark(lerp(hit.line.a,hit.line.b,t)));if(tool==='ratio'){const a=Number($('ratioA').value),b=Number($('ratioB').value);if(a>0&&b>0&&Number.isFinite(a+b)){let t=a/(a+b);if(dist(raw,hit.line.b)<dist(raw,hit.line.a))t=1-t;v.mark(lerp(hit.line.a,hit.line.b,t));}}}}
+function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(!inside(raw)&&tool!=='range')return;if(isMultiTool(tool)){previewMulti(raw);return;}
+ if(tool==='typeSelect'||tool==='chain'){
+  const hit=nearestLine(raw);
+  if(hit)previewSelectionHits(tool==='typeSelect'?attributeIndices(state.lines,hit.line.type):connectedHits(hit.index));
+  return;
+ }
+ if(['select','multi','delete','extend','divide','ratio','split'].includes(tool)&&!s.ray&&!s.ref){const hit=nearestLine(raw);if(hit){v.highlight(hit.line);if(tool==='extend')v.mark(dist(raw,hit.line.a)<dist(raw,hit.line.b)?hit.line.a:hit.line.b,'#ff9900');if(tool==='split')splitParams(hit.line,state.lines,hit.index).forEach(t=>v.mark(lerp(hit.line.a,hit.line.b,t)));if(tool==='ratio'){const a=Number($('ratioA').value),b=Number($('ratioB').value);if(a>0&&b>0&&Number.isFinite(a+b)){let t=a/(a+b);if(dist(raw,hit.line.b)<dist(raw,hit.line.a))t=1-t;v.mark(lerp(hit.line.a,hit.line.b,t));}}}}
  if(tool==='pan'||tool==='range'||selectedTools.includes(tool)||tool==='delete')return;
  const p=getPoint(raw);
  if(ops.includes(tool)){if(!s.source)return;if(tool==='mirror'&&s.points[0])v.guide({a:s.points[0],b:p});for(const l of transformed(s,p))v.svgLine(l,v.preview(),inside(l.a)&&inside(l.b)?v.colors[l.type]:'#f59e0b',2,'5 3');v.mark(p);return;}
@@ -116,17 +154,24 @@ export function rangePreview(a,b){
  const r=rangeBounds(a,b),color=rangeColors[state.rangeMode];
  v.el('rect',{x:r.x0,y:r.y0,width:r.x1-r.x0,height:r.y1-r.y0,fill:color,'fill-opacity':.10,stroke:color,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},v.preview());
  // One preview path for all affected lines, avoiding a DOM node per crease.
- const hits=rangeIndices(state.lines,a,b,state.rangeHit);
+ previewSelectionHits(rangeIndices(state.lines,a,b,state.rangeHit));
+}
+function previewSelectionHits(hits){
+ const color=rangeColors[state.rangeMode];
  const affected=hits.filter(i=>state.rangeMode==='subtract'?state.selected.has(i):state.rangeMode==='add'?!state.selected.has(i):true);
  let d='';
  for(const i of affected){const l=state.lines[i];d+='M'+l.a.x+' '+l.a.y+'L'+l.b.x+' '+l.b.y+' ';}
  if(d)v.el('path',{d,fill:'none',stroke:color,'stroke-width':3.6,'stroke-dasharray':'5 3','stroke-linecap':'round','vector-effect':'non-scaling-stroke'},v.preview());
 }
 export function rangeFinish(a,b){
- const hits=rangeIndices(state.lines,a,b,state.rangeHit),before=state.selected.size,mode=state.rangeMode;
+ applySelection(rangeIndices(state.lines,a,b,state.rangeHit),'範囲');
+}
+function applySelection(hits,description){
+ const before=state.selected.size,mode=state.rangeMode;
  state.selected=combineSelection(state.selected,hits,mode);
+ state.rangeRevision++;
  v.clearPreview();v.renderSelection();v.renderMeasurements();
  const n=state.selected.size;
- status(mode==='add'?'選択追加：'+(n-before)+'本（合計 '+n+'本）':mode==='subtract'?'選択除外：'+(before-n)+'本（合計 '+n+'本）':n+'本を範囲選択');
+ status(mode==='add'?'選択追加：'+(n-before)+'本（合計 '+n+'本）':mode==='subtract'?'選択除外：'+(before-n)+'本（合計 '+n+'本）':description==='範囲'?n+'本を範囲選択':description+n+'本選択');
 }
 export function edit(action){if(ops.includes(action)){startOperation(action);return;}resetPending();if(action==='all'||action==='none'){state.selected=action==='all'?new Set(state.lines.map((_,i)=>i)):new Set();v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(action==='splitAll'){const next=splitAll(state.lines);if(JSON.stringify(next)===JSON.stringify(state.lines)){status('分割・整理できる線分はありません');return;}finish(next,[],'全交点分割：'+next.length+'本');return;}if(action==='clear'){if(state.lines.length&&confirm('すべての折り線を削除しますか？'))finish([],[],'全消去しました');return;}if(!state.selected.size)return;if(action==='deleteSelected'){finish(state.lines.filter((_,i)=>!state.selected.has(i)),[],'選択線分を削除しました');return;}if(action==='flip'||action==='changeAttribute'){const next=state.lines.map((l,i)=>!state.selected.has(i)?l:{...l,type:action==='changeAttribute'?state.attribute:l.type==='M'?'V':l.type==='V'?'M':l.type});finish(next,[...state.selected],'線の種類を変更しました');}}

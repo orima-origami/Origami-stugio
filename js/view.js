@@ -1,10 +1,10 @@
-import {state,selectedLines} from './state.js?v=2.5.0';
-import {SIZE,pt,clamp,dist} from './geometry.js?v=2.5.0';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.0';
-import {$,labels} from './ui.js?v=2.5.0';
-import {vertexData} from './snap.js?v=2.5.0';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.0';
-import {isMultiTool,partsKey,at} from './multidivision.js?v=2.5.0';
+import {state,selectedLines} from './state.js?v=2.5.1';
+import {SIZE,pt,clamp,dist} from './geometry.js?v=2.5.1';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.1';
+import {$,labels,selectionModeTools} from './ui.js?v=2.5.1';
+import {vertexData} from './snap.js?v=2.5.1';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.1';
+import {isMultiTool,partsKey,at} from './multidivision.js?v=2.5.1';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -97,6 +97,11 @@ export function renderRangeOptions(){
  const options=$('rangeOptions');
  if(!options)return;
  options.hidden=state.tool!=='range';
+ const modes=$('selectionModeOptions'),chain=$('chainOptions'),types=$('typeSelectionOptions');
+ if(modes)modes.hidden=!selectionModeTools.includes(state.tool);
+ if(chain)chain.hidden=state.tool!=='chain';
+ if(types)types.hidden=state.tool!=='typeSelect';
+ if($('chainSameType'))$('chainSameType').checked=state.chainSameType;
  for(const [attr,key] of [['range-hit','rangeHit'],['range-mode','rangeMode']]){
   for(const b of document.querySelectorAll('[data-'+attr+']')){
    const active=b.dataset[key]===state[key];

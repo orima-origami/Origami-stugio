@@ -1,5 +1,5 @@
 // Pure rectangle selection; coordinates are in paper units, not screen pixels.
-import {EPS} from './geometry.js?v=2.5.0';
+import {EPS} from './geometry.js?v=2.5.1';
 
 export function rangeBounds(a,b){
  return {x0:Math.min(a.x,b.x),x1:Math.max(a.x,b.x),y0:Math.min(a.y,b.y),y1:Math.max(a.y,b.y)};
@@ -20,7 +20,7 @@ export function segmentCrossesRange(l,r){
  }
  return true;
 }
-export function rangeIndices(lines,a,b,kind='contain'){
+export function rangeIndices(lines,a,b,kind='cross'){
  const r=rangeBounds(a,b),hits=[];
  for(let i=0;i<lines.length;i++){
   const l=lines[i];
