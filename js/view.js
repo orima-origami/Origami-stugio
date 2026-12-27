@@ -2,13 +2,38 @@ import {state,selectedLines} from './state.js';
 import {SIZE,pt,clamp,dist} from './geometry.js';
 import {measureRows,dimensionData,format,exact} from './measure.js';
 import {$,labels} from './ui.js';
+import {vertexData} from './snap.js';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
 export function svgLine(l,parent,color=colors[l.type],width=1.7,dash=''){return el('line',{x1:l.a.x,y1:l.a.y,x2:l.b.x,y2:l.b.y,stroke:color||'#888','stroke-width':width,'stroke-dasharray':dash,'vector-effect':'non-scaling-stroke','stroke-linecap':'round'},parent);}
 export function dot(p,parent,color='#16b866',r=4){el('circle',{cx:p.x,cy:p.y,r:r/state.zoom,fill:color,stroke:'#fff','stroke-width':1,'vector-effect':'non-scaling-stroke'},parent);}
 export const preview=()=>$('preview');
-export const clearPreview=()=>preview().replaceChildren();
+export function clearPreview(){preview().replaceChildren();state.snapTarget=null;$('snapStatus').textContent='';}
+const snapLabels={endpoint:'端点',intersection:'交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点',line:'線分上',guide:'作図ガイド上'};
+export function renderSnapTarget(){
+  const target=state.snapTarget;
+  if(!state.snap||!target||target.kind==='free'){ $('snapStatus').textContent='';return; }
+  $('snapStatus').textContent=snapLabels[target.kind]||'';
+  const p=target.p,r=7/state.zoom;
+  el('circle',{cx:p.x,cy:p.y,r,fill:'none',stroke:'#008ba5','stroke-width':1.8,'vector-effect':'non-scaling-stroke'},preview());
+}
+let lastVertexSource=null,lastVertexZoom=null,lastVertexVisibility=null;
+export function renderVertices(){
+  if(lastVertexSource===state.lines&&lastVertexZoom===state.zoom&&lastVertexVisibility===state.showVertices)return;
+  lastVertexSource=state.lines;lastVertexZoom=state.zoom;lastVertexVisibility=state.showVertices;
+  const group=$('vertices');group.replaceChildren();$('vertexLegend').hidden=!state.showVertices;
+  if(!state.showVertices)return;
+  // One path per category instead of thousands of individual DOM nodes.
+  const r=2.5/state.zoom;
+  const paths={point:[],cross:[]};
+  for(const v of vertexData()){
+    const {x,y}=v.p,k=v.kind==='intersection'?'cross':'point';
+    paths[k].push('M'+(x-r)+' '+y+'a'+r+' '+r+' 0 1 0 '+2*r+' 0a'+r+' '+r+' 0 1 0 '+(-2*r)+' 0');
+  }
+  el('path',{d:paths.point.join(' '),fill:'#364455',stroke:'#fff','stroke-width':.6,'vector-effect':'non-scaling-stroke'},group);
+  el('path',{d:paths.cross.join(' '),fill:'#fff',stroke:'#cf8b20','stroke-width':1.4,'vector-effect':'non-scaling-stroke'},group);
+}
 export const guide=l=>svgLine(l,preview(),'#8c9197',1.3,'5 4');
 export const highlight=l=>svgLine(l,preview(),'#16b866',3);
 export const ghost=l=>svgLine(l,preview(),colors[l.type],2.4,'5 3');
@@ -21,8 +46,8 @@ export function renderMeasurements(){const g=$('measureLayer');g.replaceChildren
 function renderDimensions(){const g=$('measureLayer');g.replaceChildren();const c={X:'#c78415',Y:'#2563eb',L:'#168b55'};for(const d of dimensionData()){if(d.a&&d.b)svgLine(d,g,c[d.kind],1.4,'5 3');if(d.text)label(d.pos,d.text,c[d.kind],g);}}
 function drawMarks(){const g=$('markers');g.replaceChildren();for(const p of state.marks)el('circle',{cx:p.x,cy:p.y,r:8/state.zoom,stroke:p.color||'#ff6600','stroke-width':2.5,fill:'none','vector-effect':'non-scaling-stroke'},g);}
 export function renderUI(){for(const b of document.querySelectorAll('[data-tool]'))b.classList.toggle('active',b.dataset.tool===state.tool);for(const b of document.querySelectorAll('[data-attribute]'))b.classList.toggle('active',b.dataset.attribute===state.attribute);$('activeTool').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
-export function render(){const g=$('creases');g.replaceChildren();for(const l of state.lines)svgLine(l,g,colors[l.type]);renderSelection();renderMeasurements();drawMarks();renderUI();if(!state.marks.length)$('result').textContent='';}
-export function transform(){ $('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';renderSelection();renderDimensions();drawMarks();}
+export function render(){const g=$('creases');g.replaceChildren();for(const l of state.lines)svgLine(l,g,colors[l.type]);renderVertices();renderSelection();renderMeasurements();drawMarks();renderUI();if(!state.marks.length)$('result').textContent='';}
+export function transform(){ $('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';renderVertices();renderSelection();renderDimensions();drawMarks();}
 export function local(e){const r=$('canvas').getBoundingClientRect();return pt(e.clientX-r.left,e.clientY-r.top);}
 export const paperPoint=p=>pt((p.x-state.offset.x)/state.zoom,(p.y-state.offset.y)/state.zoom);
 export function fit(){const r=$('canvas').getBoundingClientRect();if(!r.width||!r.height)return;state.zoom=Math.min(r.width,r.height)*.9/SIZE;state.baseZoom=state.zoom;state.offset=pt((r.width-SIZE*state.zoom)/2,(r.height-SIZE*state.zoom)/2);transform();}
