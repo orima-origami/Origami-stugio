@@ -1,10 +1,11 @@
-import {state,selectedLines} from './state.js?v=2.5.2';
-import {SIZE,pt,clamp,dist} from './geometry.js?v=2.5.2';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.2';
-import {$,labels,selectionModeTools} from './ui.js?v=2.5.2';
-import {vertexData} from './snap.js?v=2.5.2';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.2';
-import {isMultiTool,partsKey,at} from './multidivision.js?v=2.5.2';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.5.3';
+import {state,selectedLines} from './state.js?v=2.5.3';
+import {SIZE,pt,clamp,dist} from './geometry.js?v=2.5.3';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.3';
+import {$,labels,selectionModeTools} from './ui.js?v=2.5.3';
+import {vertexData} from './snap.js?v=2.5.3';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.3';
+import {isMultiTool,partsKey,at} from './multidivision.js?v=2.5.3';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -57,7 +58,7 @@ export function renderMultiOptions(){
  $('alternateFolds').checked=state.alternateFolds;
  $('alternateFolds').disabled=!['M','V'].includes(state.attribute);
 }
-export function clearPreview(){preview().replaceChildren();state.snapTarget=null;$('snapStatus').textContent='';renderConstructionPoints();renderMultiGuides();}
+export function clearPreview(){preview().replaceChildren();if($('placementStatus'))$('placementStatus').textContent='';state.snapTarget=null;$('snapStatus').textContent='';renderConstructionPoints();renderMultiGuides();}
 const snapLabels={endpoint:'端点',intersection:'交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点',line:'線分上',guide:'作図ガイド上'};
 export function renderSnapTarget(){
   const target=state.snapTarget;
@@ -115,7 +116,19 @@ export function renderRangeOptions(){
   }
  }
 }
-export function renderUI(){renderMultiOptions();renderRangeOptions();for(const b of document.querySelectorAll('[data-tool]')){const active=b.dataset.tool===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-attribute]'))b.classList.toggle('active',b.dataset.attribute===state.attribute);$('activeTool').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
+export function renderTransformOptions(){
+ const box=$('transformOptions');if(!box)return;
+ const active=EDIT_TOOLS.includes(state.tool)&&!!state.pending?.source;
+ box.hidden=!active;
+ const translate=active&&['copy','move'].includes(state.tool),rotation=active&&['rotate','rotateMove'].includes(state.tool);
+ $('translationOptions').hidden=!translate;
+ $('translationCountOptions').hidden=state.tool!=='copy';
+ $('translationNumeric').hidden=!translate||$('translationMethod').value!=='numeric';
+ $('mirrorOptions').hidden=!active||state.tool!=='mirror';
+ $('rotateOptions').hidden=!rotation;
+ $('rotationCountOptions').hidden=state.tool!=='rotate';
+}
+export function renderUI(){renderMultiOptions();renderRangeOptions();renderTransformOptions();for(const b of document.querySelectorAll('[data-tool]')){const active=b.dataset.tool===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-attribute]'))b.classList.toggle('active',b.dataset.attribute===state.attribute);$('activeTool').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';if(!$('transformOptions'))$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
 export function render(){const g=$('creases');g.replaceChildren();for(const l of state.lines)svgLine(l,g,colors[l.type]);renderVertices();renderSelection();renderMeasurements();drawMarks();renderConstructionPoints();renderMultiGuides();renderUI();if(!state.marks.length)$('result').textContent='';}
 export function transform(){ $('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';renderVertices();renderSelection();renderDimensions();drawMarks();renderConstructionPoints();renderMultiGuides();}
 export function local(e){const r=$('canvas').getBoundingClientRect();return pt(e.clientX-r.left,e.clientY-r.top);}

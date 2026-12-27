@@ -1,10 +1,11 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.5.2';
-import {dist,pt} from './geometry.js?v=2.5.2';
-import {$} from './ui.js?v=2.5.2';
-import * as v from './view.js?v=2.5.2';
-import {click,showPreview,rangePreview,rangeFinish} from './tools.js?v=2.5.2';
+import {state} from './state.js?v=2.5.3';
+import {dist,pt} from './geometry.js?v=2.5.3';
+import {$} from './ui.js?v=2.5.3';
+import * as v from './view.js?v=2.5.3';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.5.3';
+import {click,showPreview,rangePreview,rangeFinish} from './tools.js?v=2.5.3';
 
 export const PEN_LOCK_MS=8000;
 export function fingerAllowed(mode,penDown,lastPenAt,now){
@@ -22,7 +23,7 @@ export function bindInput(){
   // the drawing mid-drag cannot commit a stale selection on pointer release.
   const selectionCurrent=input=>input.kind===state.tool&&input.rangeRevision===state.rangeRevision&&input.lineSource===state.lines&&input.startZoom===state.zoom&&input.startOffset.x===state.offset.x&&input.startOffset.y===state.offset.y;
   const rangeCurrent=input=>input.kind==='range'&&selectionCurrent(input);
-  const groupTap=input=>input.kind==='typeSelect'||input.kind==='chain';
+  const groupTap=input=>input.kind==='typeSelect'||input.kind==='chain'||EDIT_TOOLS.includes(input.kind);
   const dragState=p=>({startScreen:p,rangeRevision:state.rangeRevision,lineSource:state.lines,startZoom:state.zoom,startOffset:{...state.offset}});
   const canTouch=()=>fingerAllowed(state.inputMode,state.penDown,state.lastPenAt,performance.now());
   function notePen(){
