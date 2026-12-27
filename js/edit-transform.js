@@ -1,6 +1,6 @@
 // Pure geometric transforms and atomic placement. Never clamp before validating.
-import {SIZE,EPS,pt,add,sub,mul,dist,inside,line,rotate,reflect,sameLine} from './geometry.js?v=2.5.6';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.6';
+import {SIZE,EPS,pt,add,sub,mul,dist,inside,line,rotate,reflect,sameLine} from './geometry.js?v=2.5.7';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.7';
 export const EDIT_TOOLS=['copy','move','mirror','rotate','rotateMove'];
 export const MAX_COPIES=36;
 export function gridOffset(x,y,grid){

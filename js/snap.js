@@ -1,7 +1,7 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state} from './state.js?v=2.5.6';
-import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary} from './geometry.js?v=2.5.6';
+import {state} from './state.js?v=2.5.7';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary} from './geometry.js?v=2.5.7';
 
 const borders=boundary();
 let cacheSource=null,cacheVertices=[];
@@ -168,12 +168,20 @@ export function createTranslationSnapContext(anchor,moving,targets){
     const key=Math.round(p.x/EPS)+':'+Math.round(p.y/EPS);
     if(!seen.has(key)){seen.add(key);features.push(p);}
   }
-  return {anchor,features,targets,lineQuery:null,vertexQuery:null};
+  // When possible, keep horizontal creases on a horizontal grid line
+  // and vertical creases on a vertical grid line. Count each direction
+  // once so automatic subdivision cannot bias the preference.
+  const horizontal=moving.some(l=>Math.abs(l.a.y-l.b.y)<EPS);
+  const vertical=moving.some(l=>Math.abs(l.a.x-l.b.x)<EPS);
+  const horizontalOnly=moving.length>0&&moving.every(l=>Math.abs(l.a.y-l.b.y)<EPS);
+  const verticalOnly=moving.length>0&&moving.every(l=>Math.abs(l.a.x-l.b.x)<EPS);
+  return {anchor,features,targets,horizontal,vertical,horizontalOnly,verticalOnly,lineQuery:null,vertexQuery:null};
 }
 // Whole-pattern translation. A contact at ANY selected endpoint translates
 // every selected segment by the same vector. The grab anchor stays exact,
-// avoiding the half-grid error. Grid rounding supplies the tangential position
-// while an existing nearby line supplies its perpendicular alignment.
+// avoiding the half-grid error. While the grid is active, only actual
+// vertices or intersections of a finite crease with grid lines are eligible.
+// An arbitrary orthogonal projection can knock BOTH coordinates off-grid.
 export function translationSnap(context,rawOffset){
   const {anchor,features,targets}=context,desired=add(anchor,rawOffset);
   let offset=rawOffset,snap={p:desired,kind:'free'};
@@ -193,6 +201,10 @@ export function translationSnap(context,rawOffset){
     context.vertexQuery=snapBins(vertexData(targets),v=>({x0:v.p.x,x1:v.p.x,y0:v.p.y,y1:v.p.y}));
   }
   let bestVertex=null,bestLine=null;
+  const step=SIZE/state.grid;
+  const onAxis=n=>Math.abs(n-Math.round(n/step)*step)<=EPS;
+  const betterLine=(old,next)=>!old||next.rank<old.rank||
+    (next.rank===old.rank&&better(old,next));
   // Distance to the user's unconstrained drag determines which existing
   // object attracts the pattern, not the position after a grid jump.
   const better=(old,next)=>!old||next.d<old.d-EPS||
@@ -211,22 +223,47 @@ export function translationSnap(context,rawOffset){
       for(const l of context.lineQuery(rawPoint,radius)){
         const projected=project(rawPoint,l),d=dist(rawPoint,projected);
         if(d>radius)continue;
-        let p=projected,kind='line';
-        if(gridActive){
-          // Preserve the grid component along the destination line as far
-          // as its finite segment permits; no arbitrary along-line drift.
-          const onGrid=gridCrossings(l,rawPoint,radius).filter(c=>dist(c.p,gridPoint(c.p).p)<=EPS);
-          const lattice=nearest(rawPoint,onGrid,radius);
-          if(lattice){p=lattice.p;kind='grid-line';}
-          else p=project(add(feature,offset),l);
+        if(!gridActive){
+          const next={rank:0,d,correction:d,offset:sub(projected,feature),snap:{p:projected,kind:'line'}};
+          if(betterLine(bestLine,next))bestLine=next;
+          continue;
         }
-        const next={d,correction:dist(rawPoint,p),offset:sub(p,feature),snap:{p,kind}};
-        if(better(bestLine,next))bestLine=next;
+        const gridFeature=add(feature,offset);
+        // Check crossings near the raw gesture and near the already
+        // rounded feature. The latter preserves normal always-grid motion
+        // even when the cursor is halfway between two lattice points.
+        // Require proximity to the real segment BEFORE considering either.
+        const crossings=[
+          ...gridCrossings(l,rawPoint,radius),
+          ...gridCrossings(l,gridFeature,radius)
+        ];
+        for(const c of crossings){
+          const rawDistance=dist(rawPoint,c.p),gridDistance=dist(gridFeature,c.p);
+          if(rawDistance>radius+EPS&&gridDistance>radius+EPS)continue;
+          const xGrid=onAxis(c.p.x),yGrid=onAxis(c.p.y);
+          // A horizontal-only selection must not be pulled off its row
+          // by the vertical-grid crossing of a slanted target, and vice
+          // versa. Parallel off-grid lines intentionally allow alignment
+          // to their fixed coordinate (the other axis remains on-grid).
+          const diagonal=Math.abs(l.a.x-l.b.x)>=EPS&&Math.abs(l.a.y-l.b.y)>=EPS;
+          if(state.gridAlways&&diagonal&&
+            ((context.horizontalOnly&&!yGrid)||(context.verticalOnly&&!xGrid)))continue;
+          // True lattice intersections win over single-axis crossings.
+          // For horizontal/vertical sources, keep their row/column if
+          // there is a suitable crossing. For mixed/diagonal selections
+          // the closest of equally valid crossings wins.
+          const rank=xGrid&&yGrid?0:1+
+            Number(context.horizontal&&!yGrid)+Number(context.vertical&&!xGrid);
+          const next={rank,d:rawDistance,correction:gridDistance,offset:sub(c.p,feature),snap:c};
+          if(betterLine(bestLine,next))bestLine=next;
+        }
+        // No precise crossing nearby: leave the ordinary grid fallback.
+        // Never project a grid-constrained gesture to an arbitrary point.
       }
     }
   }
   // Close real vertices take priority; otherwise the nearest finite segment
-  // may snap. A nearby line can override the grid in its perpendicular axis.
+  // may snap to a valid crossing (or freely to the line with grid inactive).
   const vertexWins=bestVertex&&(!bestLine||bestVertex.d<=Math.min(radius,5/state.zoom)||bestVertex.d<=bestLine.d+EPS);
   const chosen=vertexWins?bestVertex:bestLine;
   return chosen?{offset:chosen.offset,snap:chosen.snap}:{offset,snap};
