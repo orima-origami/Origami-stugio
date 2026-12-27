@@ -1,10 +1,10 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.1.1';
-import {dist,pt} from './geometry.js?v=2.1.1';
-import {$} from './ui.js?v=2.1.1';
-import * as v from './view.js?v=2.1.1';
-import {click,showPreview,rangePreview,rangeFinish} from './tools.js?v=2.1.1';
+import {state} from './state.js?v=2.2.0';
+import {dist,pt} from './geometry.js?v=2.2.0';
+import {$} from './ui.js?v=2.2.0';
+import * as v from './view.js?v=2.2.0';
+import {click,showPreview,rangePreview,rangeFinish} from './tools.js?v=2.2.0';
 
 export const PEN_LOCK_MS=8000;
 export function fingerAllowed(mode,penDown,lastPenAt,now){

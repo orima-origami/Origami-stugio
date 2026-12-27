@@ -1,10 +1,10 @@
-import {state,history} from './state.js?v=2.1.1';
-import {checkTheorem} from './geometry.js?v=2.1.1';
-import {$,status,bindPanels} from './ui.js?v=2.1.1';
-import * as v from './view.js?v=2.1.1';
-import * as t from './tools.js?v=2.1.1';
-import * as s from './storage.js?v=2.1.1';
-import {bindInput,inputStatus} from './input.js?v=2.1.1';
+import {state,history} from './state.js?v=2.2.0';
+import {checkTheorem} from './geometry.js?v=2.2.0';
+import {$,status,bindPanels} from './ui.js?v=2.2.0';
+import * as v from './view.js?v=2.2.0';
+import * as t from './tools.js?v=2.2.0';
+import * as s from './storage.js?v=2.2.0';
+import {bindInput,inputStatus} from './input.js?v=2.2.0';
 function theorem(mode){const r=checkTheorem(state.lines,mode);state.marks=r.bad.map(p=>({...p,color:mode==='M'?'#ff6600':'#9c36e0'}));v.render();$('result').textContent=r.conflict?'山谷の異なる折り線が重複しています':(mode==='M'?'前川定理':'川崎定理')+'：'+r.checked.length+'頂点、違反 '+r.bad.length+'箇所。'+(r.checked.length&&!r.bad.length?'局所条件を満たしています。':'');status($('result').textContent);}
 const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{state.marks=[];v.render();$('result').textContent='';},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:s.exportSVG,fold:s.exportFOLD,backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
@@ -16,6 +16,12 @@ for(const id of ['showVertices','snapVertices','snapGrid','snapLines','gridAlway
 $('snapTolerance').oninput=()=>{state.snapTolerance=Number($('snapTolerance').value);$('snapToleranceValue').textContent=state.snapTolerance+' px';v.clearPreview();};
 $('snapTolerance').onchange=s.saveSettings;
 $('inputMode').onchange=()=>{state.inputMode=$('inputMode').value;v.clearPreview();inputStatus();s.saveSettings();};
+// The guard also lets the old HTML remain usable during a staged Pages update.
+if ($('autoSplit')) $('autoSplit').onchange=()=>{
+ state.autoSplit=$('autoSplit').checked;
+ s.saveSettings();
+ status('交点での自動分割：'+(state.autoSplit?'ON':'OFF'));
+};
 $('backupFileInput').onchange=async e=>{await s.backupRead(e.target.files[0]);e.target.value='';};
 bindPanels(v.fit);bindInput();s.initializeStorage();v.drawGrid();v.fit();v.render();requestAnimationFrame(v.fit);if ($('status').textContent === '起動中…') status('始点を指定してください');
 window.addEventListener('resize',v.fit);window.addEventListener('pagehide',s.autoSave);document.addEventListener('visibilitychange',()=>{if(document.hidden)s.autoSave();});setInterval(s.autoSave,2000);
