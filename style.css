@@ -36,3 +36,7 @@ main{display:flex;flex:1;min-height:0;position:relative}#tools,#settings{backgro
 
 .rangeTypesAll{width:100%;min-height:36px;font-size:12px;}
 [data-range-type]:not(.active){opacity:.65;}
+
+#transformOptions select{width:100%;min-height:40px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px;margin-bottom:6px;font-size:16px;}
+.placementButtons{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+#rotatePaperCenter{width:100%;} .placementStatus:empty{display:none;} .placementStatus{overflow-wrap:anywhere;}
