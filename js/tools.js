@@ -1,17 +1,26 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.4.1';
-import * as g from './geometry.js?v=2.4.1';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.4.1';
-import {isMultiTool} from './multidivision.js?v=2.4.1';
-import {clickMulti,previewMulti} from './multi-tool.js?v=2.4.1';
-import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.4.1';
-import * as v from './view.js?v=2.4.1';
-import {$,labels,hints,status} from './ui.js?v=2.4.1';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.4.2';
+import * as g from './geometry.js?v=2.4.2';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.4.2';
+import {isMultiTool} from './multidivision.js?v=2.4.2';
+import {clickMulti,previewMulti} from './multi-tool.js?v=2.4.2';
+import {nearestLine,snapPoint,snapOnLine} from './snap.js?v=2.4.2';
+import * as v from './view.js?v=2.4.2';
+import {$,labels,hints,status} from './ui.js?v=2.4.2';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
 const selectedTools=['select','multi','range'],ops=['copy','move','mirror','rotate'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
-export function cancel(){state.pending=null;v.clearPreview();status(hints[state.tool]||'操作を取り消しました');}
-export function setTool(tool){state.tool=tool;cancel();v.renderUI();}
+// Reset only the in-progress operation when starting another tool/edit.
+function resetPending(){state.pending=null;v.clearPreview();status(hints[state.tool]||'操作を取り消しました');}
+// Explicit cancellation also clears every selected crease, measurement, and highlight.
+export function cancel(){
+ const hadSelection=state.selected.size>0;
+ state.selected.clear();
+ resetPending();
+ v.renderSelection();v.renderMeasurements();
+ if(hadSelection)status('選択を解除しました');
+}
+export function setTool(tool){state.tool=tool;resetPending();v.renderUI();}
 export function setAttribute(type){state.attribute=type;v.renderUI();}
 function finish(next,selection=[],msg='作図しました'){replaceLines(next,selection);v.clearPreview();v.render();status(msg);}
 // Commit a geometric edit and all its intersection splits as one history step.
@@ -60,7 +69,7 @@ function commitClick(raw){const tool=state.tool;if(tool==='pan'||tool==='range')
  if(tool==='extend'){if(!s.ray){const hit=nearestLine(raw);if(!hit){status('線分を選択してください');return;}const l=hit.line,fromA=dist(raw,l.a)<dist(raw,l.b),origin=fromA?l.a:l.b,other=fromA?l.b:l.a,ray=clip(origin,sub(origin,other),true,l.type);if(!ray){status('この方向には延長できません');return;}Object.assign(s,{ray,index:hit.index,fromA,origin});status('延長先を指定');return;}const q=snapOnLine(raw,s.ray);if(dist(q,s.origin)<EPS){status('延長先を指定してください');return;}const old=state.lines[s.index],l=s.fromA?line(q,old.b,old.type):line(old.a,q,old.type);if(!state.overwriteLines&&state.lines.some((x,i)=>i!==s.index&&sameLine(x,l))){status('同じ位置に線分があります');return;}const next=[...state.lines];next[s.index]=l;finishDrawing(next,[],'指定位置まで延長しました');return;}
  if(tool==='divide'){if(!s.ref){const hit=nearestLine(raw);if(!hit){status('基準線分を選択');return;}Object.assign(s,{ref:hit.line,index:hit.index});status('等分範囲の開始点を指定');return;}const q=snapOnLine(raw,s.ref);if(!s.first){s.first=q;status('等分範囲の終了点を指定');return;}if(dist(s.first,q)<EPS){status('異なる点を指定');return;}divideAt(s,rangeParams(s.ref,s.first,q));return;}
  if(tool==='ratio'||tool==='split'){const hit=nearestLine(raw);if(!hit){status('線分を選択してください');return;}s.index=hit.index;if(tool==='split'){divideAt(s,splitParams(hit.line,state.lines,hit.index));return;}const a=Number($('ratioA').value),b=Number($('ratioB').value);if(!(a>0&&b>0&&Number.isFinite(a+b))){status('正の比率を指定してください');return;}let t=a/(a+b);if(dist(raw,hit.line.b)<dist(raw,hit.line.a))t=1-t;divideAt(s,[t]);return;}
- if(tool==='bisector'){if(s.bis){const ray=bisectorRay(s.bis,raw);if(!ray){status('用紙内の方向を指定');return;}const q=snapOnLine(raw,ray);addOne(line(s.bis.origin,q,state.attribute));return;}if(s.points.length&&dist(p,s.points.at(-1))<EPS){status('異なる点を指定');return;}s.points.push(p);if(s.points.length<3){status(s.points.length===1?'角の頂点を指定':'3点目を指定');return;}s.bis=bisector(...s.points);if(!s.bis){cancel();status('作図できない角です。3点を指定し直してください');return;}status(s.bis.straight?'垂線の方向と終点を指定':'二等分線の終点を指定');return;}
+ if(tool==='bisector'){if(s.bis){const ray=bisectorRay(s.bis,raw);if(!ray){status('用紙内の方向を指定');return;}const q=snapOnLine(raw,ray);addOne(line(s.bis.origin,q,state.attribute));return;}if(s.points.length&&dist(p,s.points.at(-1))<EPS){status('異なる点を指定');return;}s.points.push(p);if(s.points.length<3){status(s.points.length===1?'角の頂点を指定':'3点目を指定');return;}s.bis=bisector(...s.points);if(!s.bis){resetPending();status('作図できない角です。3点を指定し直してください');return;}status(s.bis.straight?'垂線の方向と終点を指定':'二等分線の終点を指定');return;}
  if(['perpBisector','perpendicular','parallel'].includes(tool)){if(s.guide){const q=snapOnLine(raw,s.guide);if(!s.first){s.first=q;status('作図範囲の終点を指定');return;}addOne(line(s.first,q,state.attribute));return;}if(!s.points.length){s.points.push(p);status(tool==='perpBisector'?'2点目を指定':'基準となる線分を選択');return;}if(tool==='perpBisector'){s.guide=perpBisector(s.points[0],p,state.attribute);if(!s.guide){status('異なる2点を指定');return;}s.points.push(p);}else{const hit=nearestLine(raw,true);if(!hit){status('基準線分を選択してください');return;}s.ref=hit.line;const d=sub(hit.line.b,hit.line.a);s.guide=clip(s.points[0],tool==='perpendicular'?normal(d):d,false,state.attribute);if(!s.guide){status('作図できません');return;}}status('作図範囲の始点を指定');return;}
 }
 function bisectorRay(b,raw){let d=b.dir;if(b.straight&&dot(sub(raw,b.origin),d)<0)d=mul(d,-1);return clip(b.origin,d,true,state.attribute);}
@@ -86,4 +95,4 @@ export function showPreview(raw){
 }
 export function rangePreview(a,b){v.clearPreview();v.el('rect',{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(a.x-b.x),height:Math.abs(a.y-b.y),fill:'#16b866','fill-opacity':.12,stroke:'#16b866','stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},v.preview());}
 export function rangeFinish(a,b){state.selected.clear();const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minY=Math.min(a.y,b.y),maxY=Math.max(a.y,b.y);const contains=p=>p.x>=minX-EPS&&p.x<=maxX+EPS&&p.y>=minY-EPS&&p.y<=maxY+EPS;state.lines.forEach((l,i)=>{if(contains(l.a)&&contains(l.b))state.selected.add(i);});v.clearPreview();v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を範囲選択');}
-export function edit(action){if(ops.includes(action)){startOperation(action);return;}cancel();if(action==='all'||action==='none'){state.selected=action==='all'?new Set(state.lines.map((_,i)=>i)):new Set();v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(action==='splitAll'){const next=splitAll(state.lines);if(JSON.stringify(next)===JSON.stringify(state.lines)){status('分割・整理できる線分はありません');return;}finish(next,[],'全交点分割：'+next.length+'本');return;}if(action==='clear'){if(state.lines.length&&confirm('すべての折り線を削除しますか？'))finish([],[],'全消去しました');return;}if(!state.selected.size)return;if(action==='deleteSelected'){finish(state.lines.filter((_,i)=>!state.selected.has(i)),[],'選択線分を削除しました');return;}if(action==='flip'||action==='changeAttribute'){const next=state.lines.map((l,i)=>!state.selected.has(i)?l:{...l,type:action==='changeAttribute'?state.attribute:l.type==='M'?'V':l.type==='V'?'M':l.type});finish(next,[...state.selected],'線の種類を変更しました');}}
+export function edit(action){if(ops.includes(action)){startOperation(action);return;}resetPending();if(action==='all'||action==='none'){state.selected=action==='all'?new Set(state.lines.map((_,i)=>i)):new Set();v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(action==='splitAll'){const next=splitAll(state.lines);if(JSON.stringify(next)===JSON.stringify(state.lines)){status('分割・整理できる線分はありません');return;}finish(next,[],'全交点分割：'+next.length+'本');return;}if(action==='clear'){if(state.lines.length&&confirm('すべての折り線を削除しますか？'))finish([],[],'全消去しました');return;}if(!state.selected.size)return;if(action==='deleteSelected'){finish(state.lines.filter((_,i)=>!state.selected.has(i)),[],'選択線分を削除しました');return;}if(action==='flip'||action==='changeAttribute'){const next=state.lines.map((l,i)=>!state.selected.has(i)?l:{...l,type:action==='changeAttribute'?state.attribute:l.type==='M'?'V':l.type==='V'?'M':l.type});finish(next,[...state.selected],'線の種類を変更しました');}}
