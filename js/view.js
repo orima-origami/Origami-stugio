@@ -1,10 +1,10 @@
-import {state,selectedLines} from './state.js?v=2.4.2';
-import {SIZE,pt,clamp,dist} from './geometry.js?v=2.4.2';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.4.2';
-import {$,labels} from './ui.js?v=2.4.2';
-import {vertexData} from './snap.js?v=2.4.2';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.4.2';
-import {isMultiTool,partsKey,at} from './multidivision.js?v=2.4.2';
+import {state,selectedLines} from './state.js?v=2.4.3';
+import {SIZE,pt,clamp,dist} from './geometry.js?v=2.4.3';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.4.3';
+import {$,labels} from './ui.js?v=2.4.3';
+import {vertexData} from './snap.js?v=2.4.3';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.4.3';
+import {isMultiTool,partsKey,at} from './multidivision.js?v=2.4.3';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -93,7 +93,7 @@ export function renderSelection(){const g=$('selection');g.replaceChildren();for
 export function renderMeasurements(){const g=$('measureLayer');g.replaceChildren();const info=$('measureInfo');info.replaceChildren();info.hidden=!state.measure;if(!state.measure)return;const rows=measureRows();if(!rows.length)info.textContent='線分を選択してください';for(const [name,value,kind=''] of rows){const row=document.createElement('div');row.className='measureRow';const title=document.createElement('div');title.className='measureLabel';title.textContent=name;const v=document.createElement('div');v.className='measureValue '+kind;v.textContent=typeof value==='number'?format(value)+' grid':value;row.append(title,v);if(typeof value==='number'&&state.exact){const s=exact(value);if(s&&s!==format(value)){const e=document.createElement('div');e.className='measureExact';e.textContent='近似式：'+s;row.append(e);}}info.append(row);}renderDimensions();}
 function renderDimensions(){const g=$('measureLayer');g.replaceChildren();const c={X:'#c78415',Y:'#2563eb',L:'#168b55'};for(const d of dimensionData()){if(d.a&&d.b)svgLine(d,g,c[d.kind],1.4,'5 3');if(d.text)label(d.pos,d.text,c[d.kind],g);}}
 function drawMarks(){const g=$('markers');g.replaceChildren();for(const p of state.marks)el('circle',{cx:p.x,cy:p.y,r:8/state.zoom,stroke:p.color||'#ff6600','stroke-width':2.5,fill:'none','vector-effect':'non-scaling-stroke'},g);}
-export function renderUI(){renderMultiOptions();for(const b of document.querySelectorAll('[data-tool]'))b.classList.toggle('active',b.dataset.tool===state.tool);for(const b of document.querySelectorAll('[data-attribute]'))b.classList.toggle('active',b.dataset.attribute===state.attribute);$('activeTool').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
+export function renderUI(){renderMultiOptions();for(const b of document.querySelectorAll('[data-tool]')){const active=b.dataset.tool===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-attribute]'))b.classList.toggle('active',b.dataset.attribute===state.attribute);$('activeTool').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
 export function render(){const g=$('creases');g.replaceChildren();for(const l of state.lines)svgLine(l,g,colors[l.type]);renderVertices();renderSelection();renderMeasurements();drawMarks();renderConstructionPoints();renderMultiGuides();renderUI();if(!state.marks.length)$('result').textContent='';}
 export function transform(){ $('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';renderVertices();renderSelection();renderDimensions();drawMarks();renderConstructionPoints();renderMultiGuides();}
 export function local(e){const r=$('canvas').getBoundingClientRect();return pt(e.clientX-r.left,e.clientY-r.top);}
