@@ -1,12 +1,12 @@
 // Confirmed construction points are derived from the pending operation,
 // never from the transient cursor/snap preview or the saved crease pattern.
-import {SIZE,clamp,inside,dist,pt} from './geometry.js?v=2.3.0';
+import {SIZE,clamp,inside,dist,pt} from './geometry.js?v=2.4.0';
 
 export function confirmedPoints(tool,pending){
  if(!pending)return [];
  const points=Array.isArray(pending.points)?[...pending.points]:[];
  if(tool==='extend'&&pending.origin)points.push(pending.origin);
- if(['divide','perpBisector','perpendicular','parallel'].includes(tool)&&pending.first)points.push(pending.first);
+ if(['divide','perpBisector','perpendicular','parallel','perpMulti'].includes(tool)&&pending.first)points.push(pending.first);
  return points.filter(inside);
 }
 

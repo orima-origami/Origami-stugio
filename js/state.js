@@ -2,7 +2,7 @@ export const copy=x=>JSON.parse(JSON.stringify(x));
 export const state={
  lines:[], selected:new Set(), undo:[], redo:[], tool:'draw', attribute:'M', pending:null, marks:[],
  projectId:null, projectName:'無題', grid:16, showGrid:true, snap:true,
- autoSplit:false, showConstructionPoints:true, showVertices:true, snapVertices:true, snapGrid:true, snapLines:true, gridAlways:true, snapTolerance:12, snapTarget:null, inputMode:'auto', lastPenAt:-Infinity, penDown:false,
+ autoSplit:false, alternateFolds:true, angleParts:3, perpParts:3, showConstructionPoints:true, showVertices:true, snapVertices:true, snapGrid:true, snapLines:true, gridAlways:true, snapTolerance:12, snapTarget:null, inputMode:'auto', lastPenAt:-Infinity, penDown:false,
  measure:true, dimensions:true, exact:true, zoom:1, baseZoom:1, offset:{x:0,y:0}
 };
 export function record(){state.undo.push(copy(state.lines));if(state.undo.length>100)state.undo.shift();state.redo=[];}
