@@ -18,3 +18,12 @@ main{display:flex;flex:1;min-height:0;position:relative}#tools,#settings{backgro
 #snapStatus{white-space:nowrap;font-size:11px;color:#9ad4ff;}
 .inputNote{font-size:11px!important;}
 @media(max-width:600px){#snapStatus{max-width:85px;overflow:hidden;text-overflow:ellipsis;}}
+
+/* V2.4.3: selection is available even with both sidebars hidden. */
+#singleSelect{white-space:nowrap}
+@media(max-width:480px){
+ header{flex-wrap:wrap;gap:4px}
+ .brand{flex:1 0 100%;flex-direction:row;align-items:baseline;max-width:100%}
+ .brand span:first-of-type{display:inline}
+ .headerActions{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start}
+}
