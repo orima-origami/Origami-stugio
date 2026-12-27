@@ -3,7 +3,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.0</span><span id="projectName">無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.1</span><span id="projectName">無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示">☰</button>
   <details class="fileMenu"><summary>ファイル ▾</summary><div class="menu" id="fileMenu">
@@ -28,7 +28,7 @@
  <section id="workspace" aria-label="展開図">
   <svg id="canvas" xmlns="http://www.w3.org/2000/svg" aria-label="作図領域">
    <g id="scene"><rect id="paper" width="600" height="600" fill="#fff" stroke="#222" vector-effect="non-scaling-stroke"/>
-    <g id="grid"></g><g id="creases"></g><g id="selection"></g><g id="markers"></g><g id="measureLayer"></g><g id="preview"></g>
+    <g id="grid"></g><g id="creases"></g><g id="vertices"></g><g id="selection"></g><g id="markers"></g><g id="measureLayer"></g><g id="preview"></g>
    </g>
   </svg>
   <div class="canvasControls"><button data-action="zoomOut">−</button><button data-action="fit" id="zoomLabel">100%</button><button data-action="zoomIn">＋</button></div>
@@ -36,12 +36,32 @@
  <aside id="settings">
   <section class="section"><h2>線の種類</h2><div class="attributeButtons"><button data-attribute="M" class="mountain"><i></i>山折り</button><button data-attribute="V" class="valley"><i></i>谷折り</button><button data-attribute="U" class="aux"><i></i>補助線</button></div></section>
   <section class="section" id="context"><h2 id="activeTool">2点間の線分</h2><p id="toolHint"></p><div id="divisionOptions" hidden><label for="divideCount">等分数</label><input id="divideCount" type="number" value="3" min="2" max="128"></div><div id="ratioOptions" hidden><label>内分比（タップ側から）</label><div class="ratio"><input id="ratioA" type="number" value="1" min=".001" step="any"><span>:</span><input id="ratioB" type="number" value="1" min=".001" step="any"></div></div><div id="rotateOptions" hidden><label for="rotationAngle">回転角度（°）</label><input id="rotationAngle" type="number" value="90" step="any"><label for="rotationCount">複製回数</label><input id="rotationCount" type="number" min="1" max="36" value="3"></div><button data-action="cancel">操作取消</button></section>
-  <details class="section" open><summary>グリッド・入力</summary><label for="division">分割数</label><input id="division" type="number" min="1" max="128" value="16"><label class="check"><input id="showGrid" type="checkbox" checked>グリッド表示</label><label class="check"><input id="snap" type="checkbox" checked>スナップ</label><label class="check"><input id="fingerDraw" type="checkbox">指でも描画</label></details>
+  <details class="section" open><summary>グリッド・スナップ</summary>
+   <label for="division">分割数</label><input id="division" type="number" min="1" max="128" value="16">
+   <label class="check"><input id="showGrid" type="checkbox" checked>グリッド表示</label>
+   <label class="check"><input id="showVertices" type="checkbox" checked>頂点・交点表示</label>
+   <div id="vertexLegend" class="vertexLegend"><span><i></i>端点</span><span><i></i>交点</span></div>
+   <label class="check"><input id="snap" type="checkbox" checked>スナップ</label>
+   <div id="snapOptions">
+    <label class="check"><input id="snapVertices" type="checkbox" checked>頂点・交点</label>
+    <label class="check"><input id="snapGrid" type="checkbox" checked>グリッド</label>
+    <label class="check"><input id="snapLines" type="checkbox" checked>既存の線分</label>
+    <label class="check"><input id="gridAlways" type="checkbox" checked>グリッドに常時吸着</label>
+    <label for="snapTolerance">吸着範囲 <output id="snapToleranceValue">12 px</output></label>
+    <input id="snapTolerance" type="range" min="4" max="30" step="1" value="12">
+   </div>
+  </details>
+  <details class="section" open><summary>入力モード</summary>
+   <label for="inputMode">作図する入力機器</label>
+   <select id="inputMode"><option value="auto">自動切り替え</option><option value="pen">ペン優先（指は作図しない）</option><option value="touch">指・ペン両方</option></select>
+   <p id="inputStatus" aria-live="polite">自動：指・ペン両方</p>
+   <p class="inputNote">自動ではペンを使用してから8秒間、指1本での作図を停止。指2本の拡縮・移動は常に利用できます。</p>
+  </details>
   <details class="section" open><summary>線分情報 <span id="selectedCount">0本</span></summary><label class="check"><input id="showMeasure" type="checkbox" checked>計測表示</label><label class="check"><input id="showDimensions" type="checkbox" checked>画面上の寸法</label><label class="check"><input id="showExact" type="checkbox" checked>分数・平方根</label><div id="measureInfo">線分を選択してください</div></details>
   <div id="result" aria-live="polite"></div>
  </aside>
 </main>
-<footer><span id="status" role="status">始点を指定してください</span><span id="lineCount">0本</span></footer>
+<footer><span id="status" role="status">始点を指定してください</span><span id="snapStatus" aria-hidden="true"></span><span id="lineCount">0本</span></footer>
 <input id="backupFileInput" type="file" accept=".json,application/json" hidden>
 <dialog id="projectDialog"></dialog><dialog id="backupDialog"></dialog>
 <script type="module" src="js/main.js"></script>
