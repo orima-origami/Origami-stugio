@@ -40,3 +40,6 @@ main{display:flex;flex:1;min-height:0;position:relative}#tools,#settings{backgro
 #transformOptions select{width:100%;min-height:40px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px;margin-bottom:6px;font-size:16px;}
 .placementButtons{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
 #rotatePaperCenter{width:100%;} .placementStatus:empty{display:none;} .placementStatus{overflow-wrap:anywhere;}
+
+/* V2.5.12: the shared range is editable until this explicit commit. */
+.canvasApply{position:absolute;top:12px;left:50%;transform:translateX(-50%);min-height:44px;background:#334966;border-color:var(--accent);font-weight:650;}
