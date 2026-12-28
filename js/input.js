@@ -1,12 +1,12 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.5.13';
-import {dist,pt} from './geometry.js?v=2.5.13';
-import {$,rangeSelectionTools} from './ui.js?v=2.5.13';
-import * as v from './view.js?v=2.5.13';
-import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.5.13';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.5.13';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.5.13';
+import {state} from './state.js?v=2.5.14';
+import {dist,pt} from './geometry.js?v=2.5.14';
+import {$,rangeSelectionTools} from './ui.js?v=2.5.14';
+import * as v from './view.js?v=2.5.14';
+import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.5.14';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.5.14';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.5.14';
 
 export const PEN_LOCK_MS=8000;
 const TAP_SLOP=4; // CSS pixels, independent of paper zoom

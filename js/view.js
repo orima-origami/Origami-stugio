@@ -1,11 +1,11 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.5.13';
-import {state,selectedLines} from './state.js?v=2.5.13';
-import {SIZE,EPS,pt,clamp,dist} from './geometry.js?v=2.5.13';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.13';
-import {$,labels,selectionModeTools,rangeSelectionTools} from './ui.js?v=2.5.13';
-import {vertexData} from './snap.js?v=2.5.13';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.13';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.5.13';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.5.14';
+import {state,selectedLines} from './state.js?v=2.5.14';
+import {SIZE,EPS,pt,clamp,dist} from './geometry.js?v=2.5.14';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.14';
+import {$,labels,selectionModeTools,rangeSelectionTools} from './ui.js?v=2.5.14';
+import {vertexData} from './snap.js?v=2.5.14';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.14';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.5.14';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -27,8 +27,9 @@ export function renderConstructionPoints(pending=state.pending){
  for(const {point,number,label} of numberedPoints(points,z)){
   const marker=el('g',{'data-confirmed-point':number},group);
   const end=state.tool==='perpMulti'&&number===4;
-  dot(point,marker,end?'#2563eb':'#f59e0b',5);
-  el('text',{x:label.x,y:label.y,fill:end?'#1d4ed8':'#a04b00','font-size':12/z,'font-weight':750,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke',stroke:'#fff','stroke-width':3/z,'stroke-linejoin':'round'},marker).textContent=String(number);
+  const base=state.tool==='perpMulti'&&number<=2;
+  dot(point,marker,base?'#7c3aed':end?'#2563eb':'#f59e0b',5);
+  el('text',{x:label.x,y:label.y,fill:base?'#6d28d9':end?'#1d4ed8':'#a04b00','font-size':12/z,'font-weight':750,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke',stroke:'#fff','stroke-width':3/z,'stroke-linejoin':'round'},marker).textContent=String(number);
  }
 }
 // Persistent guides, provisional crease segments and draggable endpoints.
@@ -41,11 +42,13 @@ export function renderMultiGuides(draft=state.pending){
  const sets=pending?.multiSets||null,start=pending?.multiStart??null,end=pending?.multiEnd??null;
  const ready=state.tool==='perpMulti'&&Number.isFinite(start)&&Number.isFinite(end);
  const apply=$('applyMultiRange');
- if(apply){apply.hidden=!ready;apply.disabled=!ready||Math.abs(start-end)<=EPS;}
- const key=JSON.stringify([state.zoom,state.grid,start,end,state.attribute,state.alternateFolds]);
+ if(apply){apply.hidden=!ready;apply.disabled=!ready||Math.abs(start-end)<=EPS||draft!==state.pending;}
+ const bases=state.tool==='perpMulti'?(pending?.points||[]):[];
+ const key=JSON.stringify([state.tool,state.zoom,state.grid,start,end,state.attribute,state.alternateFolds,bases]);
  if(group===lastMultiLayer&&sets===lastMultiSets&&key===lastMultiKey)return;
  lastMultiLayer=group;lastMultiSets=sets;lastMultiKey=key;
  group.replaceChildren();
+ if(bases.length===2)svgLine({a:bases[0],b:bases[1]},group,'#7c3aed',1.4,'3 5');
  for(const set of sets||[]){
   for(const g of set.guides)svgLine(g.line,group,'#8c9197',1,'5 4');
   if(set.kind!=='perp')continue;
@@ -65,6 +68,8 @@ export function renderMultiGuides(draft=state.pending){
    label(pt((a.x+b.x)/2+10/state.zoom,(a.y+b.y)/2-15/state.zoom),format(dist(a,b)*state.grid/SIZE,4)+' grid','#168b55',group);
   }
  }
+ // Keep the base handles visible even when numbered markers are hidden.
+ bases.forEach((p,i)=>el('circle',{cx:p.x,cy:p.y,r:8/state.zoom,fill:'#fff',stroke:'#7c3aed','stroke-width':2.5,'vector-effect':'non-scaling-stroke','data-base-handle':String(i+1)},group));
 }
 export function renderMultiOptions(){
  const options=$('multiDivisionOptions');

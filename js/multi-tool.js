@@ -1,11 +1,11 @@
 // Interactive multi-section workflow. Accepted base points, common range
 // and transient drag previews are separate from the actual crease pattern.
-import {state} from './state.js?v=2.5.13';
-import {EPS,dist,add,sub} from './geometry.js?v=2.5.13';
-import {snapPoint,snapOnLine} from './snap.js?v=2.5.13';
-import {isMultiTool,partsKey,normalizeParts,angleGuideSets,perpendicularGuideSet,nearestGuide,offsetOnGuide,generateMultiLines,at} from './multidivision.js?v=2.5.13';
-import * as v from './view.js?v=2.5.13';
-import {status} from './ui.js?v=2.5.13';
+import {state} from './state.js?v=2.5.14';
+import {EPS,dist,add,sub} from './geometry.js?v=2.5.14';
+import {snapPoint,snapOnLine} from './snap.js?v=2.5.14';
+import {isMultiTool,partsKey,normalizeParts,angleGuideSets,perpendicularGuideSet,nearestGuide,offsetOnGuide,generateMultiLines,at,fitPerpendicularRange} from './multidivision.js?v=2.5.14';
+import * as v from './view.js?v=2.5.14';
+import {status} from './ui.js?v=2.5.14';
 
 const required=tool=>tool==='angleMulti'?3:2;
 const count=tool=>state[partsKey(tool)];
@@ -14,10 +14,11 @@ function build(tool,points,n){
  const set=perpendicularGuideSet(...points,n);return set?[set]:[];
 }
 function readyHint(tool,s){
+ if(tool==='perpMulti'&&s.points.length===1)return '等分の基準2点目を指定（1点目はドラッグで調整可能）';
  if(!s.multiSets?.length)return '作図できるガイドがありません。操作取消から指定し直してください';
  if(tool==='angleMulti')return s.multiSets.length>1?'方向と長さをガイド上で指定':'多等分線の長さをガイド上で指定';
- if(Number.isFinite(s.multiEnd))return '橙色の始点・青色の終点をドラッグで調整し、作図確定';
- return Number.isFinite(s.multiStart)?'作図範囲の終点を指定（始点はドラッグで調整可能）':'作図範囲の始点をガイド上で指定';
+ if(Number.isFinite(s.multiEnd))return '紫色の基準1・2点目、橙色の始点・青色の終点をドラッグで調整し、作図確定';
+ return Number.isFinite(s.multiStart)?'作図範囲の終点を指定（基準点・始点はドラッグで調整可能）':'作図範囲の始点をガイド上で指定（基準点はドラッグで調整可能）';
 }
 export function setMultiCount(value){
  if(!isMultiTool(state.tool))return;
@@ -28,7 +29,7 @@ export function setMultiCount(value){
  const s=state.pending;
  if(s?.points.length===required(state.tool)){
   s.multiSets=build(state.tool,s.points,n);
-  delete s.multiStart;delete s.multiEnd;delete s.first;delete s.last;
+  delete s.multiStart;delete s.multiEnd;delete s.first;delete s.last;delete s.multiStartGuide;delete s.multiEndGuide;
   status(readyHint(state.tool,s));
  }
  v.clearPreview();
@@ -40,7 +41,7 @@ function target(raw,s){
  return {...hit,p,offset:offsetOnGuide(hit.set,hit.guide,p)};
 }
 function rangeDraft(s,key,offset,guide){
- return {...s,[key]:offset,[key==='multiStart'?'first':'last']:at(guide,offset)};
+ return {...s,[key]:offset,[key+'Guide']:s.multiSets[0].guides.indexOf(guide),[key==='multiStart'?'first':'last']:at(guide,offset)};
 }
 function validRange(s){
  return Number.isFinite(s.multiStart)&&Number.isFinite(s.multiEnd)&&Math.abs(s.multiStart-s.multiEnd)>EPS;
@@ -58,7 +59,7 @@ export function clickMulti(raw,finishGeometry){
    status(readyHint(tool,s));return;
   }
   s.points=points;
-  status(tool==='angleMulti'?(points.length===1?'角の頂点を指定':'角の3点目を指定'):'等分する範囲の2点目を指定');
+  status(tool==='angleMulti'?(points.length===1?'角の頂点を指定':'角の3点目を指定'):readyHint(tool,s));
   return;
  }
  // Perpendicular ranges are not committed by the second endpoint tap.
@@ -83,40 +84,65 @@ export function applyPerpMultiRange(finishGeometry){
  if(!lines.length)return false;
  return finishGeometry([...state.lines,...lines],[],lines.length+'本の多等分線を作図しました');
 }
-// Hit any visible handle, choosing its actual guide. Freeze that guide for
-// the drag so the range cannot jump to a neighboring perpendicular line.
+// Hit the closest base or range handle. A range handle stays on its guide;
+// a base handle follows ordinary point snapping and regenerates every guide.
 export function beginMultiEndpointDrag(raw){
  const s=state.pending,set=s?.multiSets?.[0];
- if(state.tool!=='perpMulti'||!set)return null;
+ if(state.tool!=='perpMulti'||!s?.points.length)return null;
  let best=null,d=14/Math.max(state.zoom,1e-9);
+ const common={pending:s,points:s.points,set,raw,start:s.multiStart,end:s.multiEnd};
+ function hit(point,info){
+  const distance=dist(point,raw);
+  if(distance<d){d=distance;best={...common,...info,point};}
+ }
+ s.points.forEach((point,index)=>hit(point,{kind:'base',index}));
  for(const key of ['multiStart','multiEnd']){
   if(!Number.isFinite(s[key]))continue;
-  for(const guide of set.guides){
-   const point=at(guide,s[key]),distance=dist(point,raw);
-   if(distance<d){d=distance;best={pending:s,set,guide,key,point,raw,start:s.multiStart,end:s.multiEnd};}
-  }
+  for(const guide of set.guides)hit(at(guide,s[key]),{kind:'range',guide,key});
  }
  return best;
 }
 function current(grab){
  const s=state.pending;
- return state.tool==='perpMulti'&&s===grab.pending&&s.multiSets?.[0]===grab.set&&s.multiStart===grab.start&&s.multiEnd===grab.end;
+ return state.tool==='perpMulti'&&s===grab.pending&&s.points===grab.points&&s.multiSets?.[0]===grab.set&&s.multiStart===grab.start&&s.multiEnd===grab.end;
+}
+function baseDraft(s,index,p){
+ const points=[...s.points];points[index]=p;
+ if(points.length===1)return {...s,points};
+ const set=perpendicularGuideSet(...points,count('perpMulti'));
+ if(!set)return null;
+ const [start,end]=fitPerpendicularRange(set,s.multiStart,s.multiEnd);
+ let draft={...s,points,multiSets:[set]};
+ for(const [key,offset] of [['multiStart',start],['multiEnd',end]]){
+  if(!Number.isFinite(offset))continue;
+  const guide=set.guides[s[key+'Guide']]||set.guides[0];
+  draft=rangeDraft(draft,key,offset,guide);
+ }
+ return draft;
 }
 function draggedDraft(grab,raw){
- // Preserve where the handle was grabbed, then project/snap the desired
- // point along that guide within the common paper-limited range.
- const p=snapOnLine(add(grab.point,sub(raw,grab.raw)),grab.guide.line);
+ const desired=add(grab.point,sub(raw,grab.raw));
+ if(grab.kind==='base')return baseDraft(grab.pending,grab.index,snapPoint(desired));
+ const p=snapOnLine(desired,grab.guide.line);
  return rangeDraft(grab.pending,grab.key,offsetOnGuide(grab.set,grab.guide,p),grab.guide);
 }
 export function previewMultiEndpointDrag(grab,raw){
  if(!current(grab))return;
  v.clearPreview(false);
  const draft=draggedDraft(grab,raw);
- v.renderMultiGuides(draft);v.renderConstructionPoints(draft);v.renderSnapTarget();
+ // Coincident base points cannot produce a perpendicular direction.
+ // Keep the last accepted geometry visible on an invalid candidate.
+ const shown=draft||{...grab.pending};
+ v.renderMultiGuides(shown);v.renderConstructionPoints(shown);
+ v.renderSnapTarget();
+ if(!draft)v.mark(state.snapTarget?.p||grab.point,'#dc2626');
 }
 export function finishMultiEndpointDrag(grab,raw){
  if(!current(grab))return false;
  const draft=draggedDraft(grab,raw);
+ if(!draft){
+  v.clearPreview();status('基準の1点目と2点目を異なる位置にしてください');return false;
+ }
  if(Number.isFinite(draft.multiEnd)&&!validRange(draft)){
   v.clearPreview();status('始点と終点を異なる位置にしてください');return false;
  }

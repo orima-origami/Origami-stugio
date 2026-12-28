@@ -1,6 +1,6 @@
 // Pure multi-section geometry: all generated lines have one shared length
 // (angle) or one shared signed interval (perpendicular), within the paper.
-import {EPS,pt,add,sub,mul,dot,cross,unit,normal,lerp,clip,line,clamp,inside,lineDist,bound} from './geometry.js?v=2.5.13';
+import {EPS,pt,add,sub,mul,dot,cross,unit,normal,lerp,clip,line,clamp,inside,lineDist,bound} from './geometry.js?v=2.5.14';
 
 export const MIN_PARTS=3,MAX_PARTS=128;
 export const isMultiTool=tool=>tool==='angleMulti'||tool==='perpMulti';
@@ -46,6 +46,15 @@ export function perpendicularGuideSet(a,b,parts){
  const dir=unit(sub(b,a));if(!dir)return null;
  const n=normalizeParts(parts),origins=Array.from({length:n-1},(_,i)=>lerp(a,b,(i+1)/n));
  return guideSet('perp',origins,origins.map(()=>normal(dir)),false);
+}
+// Preserve the signed common interval when a base point is moved. Shift it
+// into the available interval first; shorten only when its length cannot fit.
+export function fitPerpendicularRange(set,start,end){
+ if(!Number.isFinite(start))return [undefined,undefined];
+ if(!Number.isFinite(end))return [clamp(start,set.lo,set.hi),undefined];
+ const width=Math.min(Math.abs(end-start),set.hi-set.lo);
+ const low=clamp(Math.min(start,end),set.lo,Math.max(set.lo,set.hi-width));
+ return start<=end?[low,low+width]:[low+width,low];
 }
 export function nearestGuide(sets,p){
  let best=null,d=Infinity;
