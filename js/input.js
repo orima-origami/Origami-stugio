@@ -1,12 +1,12 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.5.12';
-import {dist,pt} from './geometry.js?v=2.5.12';
-import {$,rangeSelectionTools} from './ui.js?v=2.5.12';
-import * as v from './view.js?v=2.5.12';
-import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.5.12';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.5.12';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.5.12';
+import {state} from './state.js?v=2.5.13';
+import {dist,pt} from './geometry.js?v=2.5.13';
+import {$,rangeSelectionTools} from './ui.js?v=2.5.13';
+import * as v from './view.js?v=2.5.13';
+import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.5.13';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.5.13';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.5.13';
 
 export const PEN_LOCK_MS=8000;
 const TAP_SLOP=4; // CSS pixels, independent of paper zoom
@@ -24,8 +24,8 @@ export function bindInput(){
   // Capture a revision at drag start so cancelling, changing mode or replacing
   // the drawing mid-drag cannot commit a stale selection on pointer release.
   const selectionCurrent=input=>input.kind===state.tool&&input.rangeRevision===state.rangeRevision&&input.lineSource===state.lines&&input.startZoom===state.zoom&&input.startOffset.x===state.offset.x&&input.startOffset.y===state.offset.y;
-  const rangeCurrent=input=>rangeSelectionTools.includes(input.kind)&&selectionCurrent(input);
-  const groupTap=input=>input.kind==='typeSelect'||input.kind==='chain'||input.kind==='multi'||input.kind==='perpMulti'||input.kind==='delete'||input.kind==='mergePoint'||EDIT_TOOLS.includes(input.kind);
+  const rangeCurrent=input=>input.range&&selectionCurrent(input);
+  const groupTap=input=>rangeSelectionTools.includes(input.kind)||input.kind==='perpMulti'||input.kind==='delete'||input.kind==='mergePoint'||EDIT_TOOLS.includes(input.kind);
   const dragState=p=>({startScreen:p,rangeRevision:state.rangeRevision,lineSource:state.lines,startZoom:state.zoom,startOffset:{...state.offset}});
   const canTouch=()=>fingerAllowed(state.inputMode,state.penDown,state.lastPenAt,performance.now());
   function notePen(){
@@ -43,8 +43,8 @@ export function bindInput(){
       v.clearPreview();
       input.grab=beginTranslationDrag(start);
       if(input.grab)previewTranslationDrag(input.grab,start);
-    }else if(input.kind==='range')rangePreview(start,start);
-    else if(input.kind!=='pan')showPreview(start);
+    }else if(input.kind!=='pan')showPreview(start);
+    input.range=rangeSelectionTools.includes(input.kind)&&(!input.translation||!input.grab);
     return input;
   }
   function track(input,p){if(dist(input.startScreen,p)>=TAP_SLOP)input.travelled=true;}
@@ -53,9 +53,9 @@ export function bindInput(){
     if(active?.id===e.pointerId){
       track(active,p);
       if(active.endpoint){if(selectionCurrent(active)&&active.travelled)previewMultiEndpointDrag(active.endpoint,v.paperPoint(p));return;}
+      if(active.range){if(rangeCurrent(active)&&active.travelled)rangePreview(active.start,v.paperPoint(p));return;}
       if(active.translation){if(selectionCurrent(active)&&active.grab)previewTranslationDrag(active.grab,v.paperPoint(p));return;}
       if(active.kind==='pan'){state.offset.x+=p.x-active.last.x;state.offset.y+=p.y-active.last.y;active.last=p;v.transform();return;}
-      if(rangeSelectionTools.includes(active.kind)){if(rangeCurrent(active)&&(active.kind==='range'||active.travelled))rangePreview(active.start,v.paperPoint(p));return;}
       if(groupTap(active)&&!selectionCurrent(active))return;
     }
     if(touches.size<2)showPreview(v.paperPoint(p));
@@ -71,23 +71,19 @@ export function bindInput(){
       }else clearGesturePreview();
       return;
     }
+    const distance=dist(input.startScreen,p);
+    if(input.range&&(input.travelled||distance>=TAP_SLOP)){
+      if(rangeCurrent(input)&&distance>=TAP_SLOP)rangeFinish(input.start,v.paperPoint(p));
+      else clearGesturePreview();
+      return;
+    }
     if(input.translation){
-      const distance=dist(input.startScreen,p);
       if(input.grab&&distance>=TAP_SLOP)finishTranslationDrag(input.grab,v.paperPoint(p));
       else if(!input.travelled&&distance<TAP_SLOP)translationDragTap(input.start);
       clearGesturePreview();return;
     }
-    if(input.kind==='multi'&&(input.travelled||dist(input.startScreen,p)>=TAP_SLOP)){
-      if(rangeCurrent(input)&&dist(input.startScreen,p)>=TAP_SLOP)rangeFinish(input.start,v.paperPoint(p));
-      else clearGesturePreview();
-      return;
-    }
-    if(['perpMulti','delete','mergePoint'].includes(input.kind)&&(input.travelled||dist(input.startScreen,p)>=TAP_SLOP)){clearGesturePreview();return;}
-    if(input.kind==='range'){
-      if(rangeCurrent(input)&&dist(input.startScreen,p)>=3)rangeFinish(input.start,v.paperPoint(p));
-      else clearGesturePreview();
-    }
-    else if(input.kind!=='pan'){
+    if(['perpMulti','delete','mergePoint'].includes(input.kind)&&(input.travelled||distance>=TAP_SLOP)){clearGesturePreview();return;}
+    if(input.kind!=='pan'){
       click(v.paperPoint(p));
       // Mouse hover remains useful. On touch/pen release, remove only the
       // ephemeral cursor and retain the confirmed construction markers.
@@ -131,9 +127,9 @@ export function bindInput(){
       if(tap?.id===e.pointerId&&touches.size===1&&!gestureBlocked&&canTouch()){
         track(tap,p);
         if(tap.endpoint){if(selectionCurrent(tap)&&tap.travelled)previewMultiEndpointDrag(tap.endpoint,v.paperPoint(p));}
+        else if(tap.range){if(rangeCurrent(tap)&&tap.travelled)rangePreview(tap.start,v.paperPoint(p));}
         else if(tap.translation){if(selectionCurrent(tap)&&tap.grab)previewTranslationDrag(tap.grab,v.paperPoint(p));}
         else if(tap.kind==='pan'){state.offset.x+=p.x-tap.last.x;state.offset.y+=p.y-tap.last.y;v.transform();}
-        else if(rangeSelectionTools.includes(tap.kind)){if(rangeCurrent(tap)&&(tap.kind==='range'||tap.travelled))rangePreview(tap.start,v.paperPoint(p));}
         else if(!groupTap(tap)||selectionCurrent(tap))showPreview(v.paperPoint(p));
         tap.last=p;
       }
