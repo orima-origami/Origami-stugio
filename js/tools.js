@@ -1,16 +1,16 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.9';
-import * as g from './geometry.js?v=2.5.9';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.9';
-import {isMultiTool} from './multidivision.js?v=2.5.9';
-import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.9';
-import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.5.9';
-import * as v from './view.js?v=2.5.9';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.9';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.9';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.5.9';
-import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels,inEditWorkflow} from './ui.js?v=2.5.9';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.10';
+import * as g from './geometry.js?v=2.5.10';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.10';
+import {isMultiTool} from './multidivision.js?v=2.5.10';
+import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.10';
+import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.5.10';
+import * as v from './view.js?v=2.5.10';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.10';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.10';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.5.10';
+import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels,inEditWorkflow} from './ui.js?v=2.5.10';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.9';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.10';
 const selectedTools=['select','multi','range'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -37,7 +37,11 @@ export function cancel(){
  state.selected.clear();state.rangeMode='replace';
  resetPending();v.renderRangeOptions();v.renderTransformOptions();
  v.renderSelection();v.renderMeasurements();
- if(inEditWorkflow()&&isEditTool(state.tool)){
+ if(state.tool==='mergePoint'){
+  // A point-deletion operation is persistent like Move. Clear the
+  // selection/gesture, not the chosen tool.
+  status((hadSelection?'選択を解除しました':'操作を取り消しました')+'。'+hints.mergePoint);
+ }else if(inEditWorkflow()&&isEditTool(state.tool)){
   enterEditMove(hadSelection?'選択を解除しました':'操作を取り消しました');
  }else if(hadSelection)status('選択を解除しました');
 }
@@ -201,6 +205,9 @@ export function openEditGroup(){
 }
 export function resumeAfterReset(resetMove=false){
  // Undo/Redo or document replacement invalidates any live source.
+ // Point deletion has no persistent transform source. It remains active
+ // after Undo/Redo and loading another document until the user switches tools.
+ if(state.tool==='mergePoint')return;
  if(inEditWorkflow()&&isEditTool(state.tool)&&(resetMove||state.tool!=='move'))enterEditMove();
 }
 export function startOperation(tool){
@@ -345,20 +352,21 @@ function nearestMergePoint(raw){
  mergePointCache={source:state.lines,p:hit,result:inspectMergePoint(state.lines,hit)};
  return mergePointCache;
 }
-function finishMerge(result){
+function finishMerge(result,continuePoint=false){
  if(!result.ok){status(mergeErrors[result.reason]||mergeErrors.noMerge);return false;}
  const msg='分割点を'+result.removedPoints+'箇所削除（'+result.mergedCount+'本に統合）';
  // No automatic global re-splitting: the approved vertices have no other
  // incident creases. Preserve every untouched line and record one Undo.
  finish(result.lines,result.selection,msg);
- if(inEditWorkflow())enterEditMove(msg);
+ if(continuePoint)status(msg+'。次の分割点をタップ');
+ else if(inEditWorkflow())enterEditMove(msg);
  return true;
 }
 function clickMergePoint(raw){
  const hit=nearestMergePoint(raw);
  if(!hit){status(mergeErrors.missing);return;}
  if(!hit.result.ok){status(mergeErrors[hit.result.reason]);return;}
- finishMerge(mergeAtPoint(state.lines,hit.p));
+ finishMerge(mergeAtPoint(state.lines,hit.p),true);
 }
 function previewMergePoint(raw){
  const hit=nearestMergePoint(raw);
