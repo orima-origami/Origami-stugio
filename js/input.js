@@ -1,11 +1,11 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.5.7';
-import {dist,pt} from './geometry.js?v=2.5.7';
-import {$} from './ui.js?v=2.5.7';
-import * as v from './view.js?v=2.5.7';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.5.7';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.5.7';
+import {state} from './state.js?v=2.5.8';
+import {dist,pt} from './geometry.js?v=2.5.8';
+import {$} from './ui.js?v=2.5.8';
+import * as v from './view.js?v=2.5.8';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.5.8';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.5.8';
 
 export const PEN_LOCK_MS=8000;
 const TAP_SLOP=4; // CSS pixels, independent of paper zoom
@@ -24,7 +24,7 @@ export function bindInput(){
   // the drawing mid-drag cannot commit a stale selection on pointer release.
   const selectionCurrent=input=>input.kind===state.tool&&input.rangeRevision===state.rangeRevision&&input.lineSource===state.lines&&input.startZoom===state.zoom&&input.startOffset.x===state.offset.x&&input.startOffset.y===state.offset.y;
   const rangeCurrent=input=>input.kind==='range'&&selectionCurrent(input);
-  const groupTap=input=>input.kind==='typeSelect'||input.kind==='chain'||input.kind==='multi'||EDIT_TOOLS.includes(input.kind);
+  const groupTap=input=>input.kind==='typeSelect'||input.kind==='chain'||input.kind==='multi'||input.kind==='delete'||EDIT_TOOLS.includes(input.kind);
   const dragState=p=>({startScreen:p,rangeRevision:state.rangeRevision,lineSource:state.lines,startZoom:state.zoom,startOffset:{...state.offset}});
   const canTouch=()=>fingerAllowed(state.inputMode,state.penDown,state.lastPenAt,performance.now());
   function notePen(){
@@ -63,7 +63,7 @@ export function bindInput(){
       else if(!input.travelled&&distance<TAP_SLOP)translationDragTap(input.start);
       clearGesturePreview();return;
     }
-    if(input.kind==='multi'&&(input.travelled||dist(input.startScreen,p)>=TAP_SLOP)){clearGesturePreview();return;}
+    if(['multi','delete'].includes(input.kind)&&(input.travelled||dist(input.startScreen,p)>=TAP_SLOP)){clearGesturePreview();return;}
     if(input.kind==='range'){
       if(rangeCurrent(input)&&dist(input.startScreen,p)>=3)rangeFinish(input.start,v.paperPoint(p));
       else clearGesturePreview();

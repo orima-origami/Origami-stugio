@@ -1,20 +1,21 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.7';
-import * as g from './geometry.js?v=2.5.7';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.7';
-import {isMultiTool} from './multidivision.js?v=2.5.7';
-import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.7';
-import {nearestLine,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.5.7';
-import * as v from './view.js?v=2.5.7';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.7';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.7';
-import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels} from './ui.js?v=2.5.7';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.8';
+import * as g from './geometry.js?v=2.5.8';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.8';
+import {isMultiTool} from './multidivision.js?v=2.5.8';
+import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.8';
+import {nearestLine,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.5.8';
+import * as v from './view.js?v=2.5.8';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.8';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.8';
+import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels,inEditWorkflow} from './ui.js?v=2.5.8';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.7';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.8';
 const selectedTools=['select','multi','range'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
 function selectionHint(){
  const tool=state.tool;
+ if(tool==='move'&&inEditWorkflow()&&translationMode()==='drag')return moveDragHint();
  if(tool==='move'&&!state.selected.size)return '移動する線分をタップして選択';
  if(tool==='range'){
   if(!state.rangeTypes.length)return '対象属性を1つ以上選択してください';
@@ -35,7 +36,9 @@ export function cancel(){
  state.selected.clear();state.rangeMode='replace';
  resetPending();v.renderRangeOptions();v.renderTransformOptions();
  v.renderSelection();v.renderMeasurements();
- if(hadSelection)status('選択を解除しました');
+ if(inEditWorkflow()&&isEditTool(state.tool)){
+  enterEditMove(hadSelection?'選択を解除しました':'操作を取り消しました');
+ }else if(hadSelection)status('選択を解除しました');
 }
 export function setTool(tool){
  if(tool!==state.tool||!selectionModeTools.includes(tool))state.rangeMode='replace';
@@ -120,7 +123,10 @@ const translationMode=()=>{const mode=$('translationMethod')?.value;return ['dra
 const mirrorMode=()=>$('mirrorMethod')?.value==='line'?'line':'points';
 const readNumber=id=>{const raw=$(id)?.value;return raw!=null&&String(raw).trim()!==''?Number(raw):NaN;};
 const isMoving=()=>state.tool==='move'||state.tool==='rotateMove';
+export const isEditTool=tool=>ops.includes(tool)||tool==='delete';
+const moveDragHint=()=>state.selected.size?'タップで選択・解除、ドラッグで移動（空白で全解除）':'線分を直接ドラッグで移動、タップで複数選択';
 function operationHint(){
+ if(state.tool==='move'&&inEditWorkflow()&&translationMode()==='drag')return moveDragHint();
  if(state.tool==='move'&&!state.selected.size)return '移動する線分をタップして選択';
  if(['copy','move'].includes(state.tool)&&translationMode()==='drag')return '選択した線分をドラッグして配置';
  if(['copy','move'].includes(state.tool)&&translationMode()==='numeric')return 'グリッド単位で横・縦の移動量を指定';
@@ -161,21 +167,46 @@ function commitPlacement(s,spec){
   // Refresh the source using the actual result, including intersection splits.
   state.pending=operationSource();state.rangeRevision++;v.renderUI();
   status(plan.placedCount+'本を移動しました。'+operationHint());
+ }else if(inEditWorkflow()){
+  enterEditMove(plan.placedCount+'本を配置しました'+(plan.overwrittenCount?'（重複部分を上書き）':'')+(plan.splitCount?'（自動分割：+'+plan.splitCount+'本）':''));
  }else{state.tool='multi';v.renderUI();}
  return true;
 }
 function operationSource(){return state.selected.size?{points:[],indices:[...state.selected],source:copy(selectedLines())}:null;}
-export function startOperation(tool){
- if(!state.selected.size){status('線分を選択してください');return;}
- setTool(tool);
- state.pending=operationSource();
- // Each new operation begins with direct dragging (translation) or a line axis
- // (reflection), with safe overwrite OFF. Point/numeric options remain.
+function resetEditOptions(){
+ // New operations start in direct drag / existing-axis mode and safe
+ // overwrite OFF. An uninterrupted Move retains its chosen method.
  if($('translationMethod'))$('translationMethod').value='drag';
  if($('mirrorMethod'))$('mirrorMethod').value='line';
  if($('translationCount'))$('translationCount').value='1';
  if($('editOverwrite'))$('editOverwrite').checked=false;
- v.renderTransformOptions();status(operationHint());
+}
+export function enterEditMove(message=''){
+ setTool('move');resetEditOptions();state.pending=operationSource();
+ v.renderUI();
+ status((message?message+'。':'')+operationHint());
+}
+// Closing and immediately reopening the same panel is not an operation
+// change. Keep a live edit (or the chosen Move options) in that case.
+export function openEditGroup(){
+ if(state.tool==='move'){
+  if(!state.pending&&state.selected.size){state.pending=operationSource();status(operationHint());}
+  v.renderUI();return;
+ }
+ if(state.tool==='delete'||(ops.includes(state.tool)&&state.pending?.source)){
+  v.renderUI();return;
+ }
+ enterEditMove();
+}
+export function resumeAfterReset(resetMove=false){
+ // Undo/Redo or document replacement invalidates any live source.
+ if(inEditWorkflow()&&isEditTool(state.tool)&&(resetMove||state.tool!=='move'))enterEditMove();
+}
+export function startOperation(tool){
+ if(tool==='move'){enterEditMove();return;}
+ if(!state.selected.size){status('線分を選択してください');return;}
+ setTool(tool);state.pending=operationSource();resetEditOptions();
+ v.renderUI();status(operationHint());
 }
 export function updateOperationOptions(resetPoints=false){
  if(!ops.includes(state.tool)||(!state.pending?.source&&state.tool!=='move'))return;
@@ -191,18 +222,27 @@ export function translationDragActive(){
 }
 export function beginTranslationDrag(raw){
  if(!translationDragActive())return null;
- const s=state.pending||(state.tool==='move'?(state.pending=operationSource()):null);
- if(!s?.source)return null;
+ let s=state.pending||(state.tool==='move'?(state.pending=operationSource()):null);
  let hit=null,best=12/Math.max(state.zoom,1e-9);
- for(const l of s.source){
+ for(const l of s?.source||[]){
   const d=g.lineDist(raw,l);
   if(d<best){best=d;hit=l;}
+ }
+ // In idle Edit/Move, dragging an unselected crease directly moves that
+ // crease alone. The tentative source is gesture-local: a tap, failure,
+ // or cancelled drag must not replace selection or change the geometry.
+ if(state.tool==='move'&&inEditWorkflow()){
+  const picked=nearestLine(raw);
+  if(picked&&(!hit||(!state.selected.has(picked.index)&&g.lineDist(raw,picked.line)<best-EPS))){
+   s={points:[],indices:[picked.index],source:copy([picked.line])};
+   hit=s.source[0];
+  }
  }
  if(!hit)return null;
  const moving=new Set(s.indices);
  const targets=state.tool==='move'?state.lines.filter((_,i)=>!moving.has(i)):state.lines;
  const anchor=translationAnchor(raw,hit);
- return {pending:s,rawStart:raw,anchor,snapContext:createTranslationSnapContext(anchor,s.source,targets)};
+ return {pending:s,expectedPending:state.pending,rawStart:raw,anchor,snapContext:createTranslationSnapContext(anchor,s.source,targets)};
 }
 function dragSpec(grab,raw){
  const result=translationSnap(grab.snapContext,sub(raw,grab.rawStart));
@@ -210,7 +250,7 @@ function dragSpec(grab,raw){
  return {target:add(grab.anchor,result.offset),spec:{kind:state.tool,offset:result.offset,count:state.tool==='copy'?readNumber('translationCount'):1}};
 }
 export function previewTranslationDrag(grab,raw){
- if(!translationDragActive()||grab?.pending!==state.pending)return;
+ if(!translationDragActive()||!grab||grab.expectedPending!==state.pending)return;
  v.clearPreview();
  v.mark(grab.anchor,'#d97706');
  if(dist(grab.rawStart,raw)<EPS)return;
@@ -222,22 +262,26 @@ export function previewTranslationDrag(grab,raw){
  v.renderSnapTarget();
 }
 export function finishTranslationDrag(grab,raw){
- if(!translationDragActive()||grab?.pending!==state.pending)return false;
+ if(!translationDragActive()||!grab||grab.expectedPending!==state.pending)return false;
  const {spec}=dragSpec(grab,raw);
  return commitPlacement(grab.pending,spec);
 }
 function moveSelectionTap(raw){
  const hit=nearestLine(raw);
  if(!hit){cancel();status(operationHint());return;}
- // A tap on a different crease selects it; a tap on the grabbed group keeps it.
- if(!state.selected.has(hit.index))state.selected=new Set([hit.index]);
+ // The default Edit tool combines multi-selection taps and drag movement.
+ // In explicit numeric/point modes keep the existing single-source taps.
+ if(inEditWorkflow()&&translationMode()==='drag'){
+  if(state.selected.has(hit.index))state.selected.delete(hit.index);
+  else state.selected.add(hit.index);
+ }else if(!state.selected.has(hit.index))state.selected=new Set([hit.index]);
  state.pending=operationSource();state.rangeRevision++;
  v.clearPreview();v.renderSelection();v.renderMeasurements();v.renderUI();status(operationHint());
 }
 export function translationDragTap(raw){
  if(!translationDragActive())return;
  if(state.tool==='move'){moveSelectionTap(raw);return;}
- if(!nearestLine(raw)){cancel();setTool('multi');return;}
+ if(!nearestLine(raw)){cancel();if(!inEditWorkflow())setTool('multi');return;}
  status(operationHint());
 }
 export function previewNumericPlacement(){
@@ -300,7 +344,7 @@ function commitClick(raw){const tool=state.tool;if(tool==='pan'||tool==='range')
   const hit=nearestLine(raw);
   applySelection(hit?connectedHits(hit.index):[],'連続線分を');return;
  }
- if(selectedTools.includes(tool)){const hit=nearestLine(raw);if(tool==='select'||(tool==='multi'&&!hit))state.selected.clear();if(hit){if(tool==='multi'&&state.selected.has(hit.index))state.selected.delete(hit.index);else state.selected.add(hit.index);}v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(tool==='delete'){const hit=nearestLine(raw);if(hit)finish(state.lines.filter((_,i)=>i!==hit.index),[],'線分を削除しました');return;}if(!inside(raw))return;if(isMultiTool(tool)){clickMulti(raw,finishDrawing);return;}if(ops.includes(tool)){operationClick(raw);return;}const s=newPending(),p=getPoint(raw);
+ if(selectedTools.includes(tool)){const hit=nearestLine(raw);if(tool==='select'||(tool==='multi'&&!hit))state.selected.clear();if(hit){if(tool==='multi'&&state.selected.has(hit.index))state.selected.delete(hit.index);else state.selected.add(hit.index);}v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(tool==='delete'){const hit=nearestLine(raw);if(hit){finish(state.lines.filter((_,i)=>i!==hit.index),[],'線分を削除しました');if(inEditWorkflow())enterEditMove('線分を削除しました');}return;}if(!inside(raw))return;if(isMultiTool(tool)){clickMulti(raw,finishDrawing);return;}if(ops.includes(tool)){operationClick(raw);return;}const s=newPending(),p=getPoint(raw);
  if(tool==='draw'){if(!s.points.length){s.points.push(p);status('終点を指定');}else addOne(line(s.points[0],p,state.attribute));return;}
  if(tool==='extend'){if(!s.ray){const hit=nearestLine(raw);if(!hit){status('線分を選択してください');return;}const l=hit.line,fromA=dist(raw,l.a)<dist(raw,l.b),origin=fromA?l.a:l.b,other=fromA?l.b:l.a,ray=clip(origin,sub(origin,other),true,l.type);if(!ray){status('この方向には延長できません');return;}Object.assign(s,{ray,index:hit.index,fromA,origin});status('延長先を指定');return;}const q=snapOnLine(raw,s.ray);if(dist(q,s.origin)<EPS){status('延長先を指定してください');return;}const old=state.lines[s.index],l=s.fromA?line(q,old.b,old.type):line(old.a,q,old.type);if(!state.overwriteLines&&state.lines.some((x,i)=>i!==s.index&&sameLine(x,l))){status('同じ位置に線分があります');return;}const next=[...state.lines];next[s.index]=l;finishDrawing(next,[],'指定位置まで延長しました');return;}
  if(tool==='divide'){if(!s.ref){const hit=nearestLine(raw);if(!hit){status('基準線分を選択');return;}Object.assign(s,{ref:hit.line,index:hit.index});status('等分範囲の開始点を指定');return;}const q=snapOnLine(raw,s.ref);if(!s.first){s.first=q;status('等分範囲の終了点を指定');return;}if(dist(s.first,q)<EPS){status('異なる点を指定');return;}divideAt(s,rangeParams(s.ref,s.first,q));return;}
@@ -317,7 +361,7 @@ function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending
  }
  if(['select','multi','delete','extend','divide','ratio','split'].includes(tool)&&!s.ray&&!s.ref){const hit=nearestLine(raw);if(hit){v.highlight(hit.line);if(tool==='extend')v.mark(dist(raw,hit.line.a)<dist(raw,hit.line.b)?hit.line.a:hit.line.b,'#ff9900');if(tool==='split')splitParams(hit.line,state.lines,hit.index).forEach(t=>v.mark(lerp(hit.line.a,hit.line.b,t)));if(tool==='ratio'){const a=Number($('ratioA').value),b=Number($('ratioB').value);if(a>0&&b>0&&Number.isFinite(a+b)){let t=a/(a+b);if(dist(raw,hit.line.b)<dist(raw,hit.line.a))t=1-t;v.mark(lerp(hit.line.a,hit.line.b,t));}}}}
  if(tool==='pan'||tool==='range'||selectedTools.includes(tool)||tool==='delete')return;
- if(ops.includes(tool)){previewOperation(s,raw);return;}
+ if(ops.includes(tool)){if(tool==='move'&&translationMode()==='drag'&&inEditWorkflow()){const hit=nearestLine(raw);if(hit)v.highlight(hit.line);}else previewOperation(s,raw);return;}
  const p=getPoint(raw);
  if(tool==='draw'){v.mark(p);if(s.points.length){v.ghost(line(s.points[0],p,state.attribute));v.lengthLabel(s.points[0],p);}return;}
  if(tool==='extend'&&s.ray){const q=snapOnLine(raw,s.ray);v.highlight(state.lines[s.index]);v.guide(s.ray);v.ghost(line(s.origin,q,s.ray.type));v.mark(q);v.lengthLabel(s.origin,q);return;}
@@ -382,4 +426,29 @@ function applySelection(hits,description){
  const n=state.selected.size;
  status(mode==='add'?'選択追加：'+(n-before)+'本（合計 '+n+'本）':mode==='subtract'?'選択除外：'+(before-n)+'本（合計 '+n+'本）':description==='範囲'?n+'本を範囲選択':description+n+'本選択');
 }
-export function edit(action){if(ops.includes(action)){startOperation(action);return;}resetPending();if(action==='all'||action==='none'){state.selected=action==='all'?new Set(state.lines.map((_,i)=>i)):new Set();v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(action==='splitAll'){const next=splitAll(state.lines);if(JSON.stringify(next)===JSON.stringify(state.lines)){status('分割・整理できる線分はありません');return;}finish(next,[],'全交点分割：'+next.length+'本');return;}if(action==='clear'){if(state.lines.length&&confirm('すべての折り線を削除しますか？'))finish([],[],'全消去しました');return;}if(!state.selected.size)return;if(action==='deleteSelected'){finish(state.lines.filter((_,i)=>!state.selected.has(i)),[],'選択線分を削除しました');return;}if(action==='flip'||action==='changeAttribute'){const next=state.lines.map((l,i)=>!state.selected.has(i)?l:{...l,type:action==='changeAttribute'?state.attribute:l.type==='M'?'V':l.type==='V'?'M':l.type});finish(next,[...state.selected],'線の種類を変更しました');}}
+export function edit(action){
+ if(ops.includes(action)){startOperation(action);return;}
+ resetPending();
+ if(action==='all'||action==='none'){
+  state.selected=action==='all'?new Set(state.lines.map((_,i)=>i)):new Set();
+  if(state.tool==='move')state.pending=operationSource();
+  v.renderSelection();v.renderMeasurements();v.renderTransformOptions();status(state.selected.size+'本を選択');return;
+ }
+ if(action==='splitAll'){
+  const next=splitAll(state.lines);if(JSON.stringify(next)===JSON.stringify(state.lines)){status('分割・整理できる線分はありません');return;}
+  finish(next,[],'全交点分割：'+next.length+'本');return;
+ }
+ if(action==='clear'){
+  if(state.lines.length&&confirm('すべての折り線を削除しますか？'))finish([],[],'全消去しました');return;
+ }
+ if(!state.selected.size)return;
+ if(action==='deleteSelected'){
+  finish(state.lines.filter((_,i)=>!state.selected.has(i)),[],'選択線分を削除しました');
+  if(inEditWorkflow())enterEditMove('選択線分を削除しました');return;
+ }
+ if(action==='flip'||action==='changeAttribute'){
+  const next=state.lines.map((l,i)=>!state.selected.has(i)?l:{...l,type:action==='changeAttribute'?state.attribute:l.type==='M'?'V':l.type==='V'?'M':l.type});
+  finish(next,[...state.selected],'線の種類を変更しました');
+  if(inEditWorkflow())enterEditMove('線の種類を変更しました');
+ }
+}

@@ -1,14 +1,14 @@
-import {state,history} from './state.js?v=2.5.7';
-import {checkTheorem} from './geometry.js?v=2.5.7';
-import {$,status,bindPanels} from './ui.js?v=2.5.7';
-import * as v from './view.js?v=2.5.7';
-import * as t from './tools.js?v=2.5.7';
-import {setMultiCount} from './multi-tool.js?v=2.5.7';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.5.7';
-import * as s from './storage.js?v=2.5.7';
-import {bindInput,inputStatus} from './input.js?v=2.5.7';
+import {state,history} from './state.js?v=2.5.8';
+import {checkTheorem} from './geometry.js?v=2.5.8';
+import {$,status,bindPanels} from './ui.js?v=2.5.8';
+import * as v from './view.js?v=2.5.8';
+import * as t from './tools.js?v=2.5.8';
+import {setMultiCount} from './multi-tool.js?v=2.5.8';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.5.8';
+import * as s from './storage.js?v=2.5.8';
+import {bindInput,inputStatus} from './input.js?v=2.5.8';
 function theorem(mode){const r=checkTheorem(state.lines,mode);state.marks=r.bad.map(p=>({...p,color:mode==='M'?'#ff6600':'#9c36e0'}));v.render();$('result').textContent=r.conflict?'山谷の異なる折り線が重複しています':(mode==='M'?'前川定理':'川崎定理')+'：'+r.checked.length+'頂点、違反 '+r.bad.length+'箇所。'+(r.checked.length&&!r.bad.length?'局所条件を満たしています。':'');status($('result').textContent);}
-const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{state.marks=[];v.render();$('result').textContent='';},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:s.exportSVG,fold:s.exportFOLD,backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
+const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{state.marks=[];v.render();$('result').textContent='';},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:s.exportSVG,fold:s.exportFOLD,backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
 for(const name of ['translationMethod','mirrorMethod'])if($(name))$(name).onchange=()=>t.updateOperationOptions(true);
 for(const name of ['translationX','translationY','translationCount','rotationAngle','rotationCount'])if($(name))$(name).oninput=()=>t.updateOperationOptions();
@@ -59,11 +59,16 @@ $('backupFileInput').onchange=async e=>{await s.backupRead(e.target.files[0]);e.
 bindPanels(v.fit,group=>{
  // Opening Draw always starts a fresh two-point operation.
  if(group==='draw'){t.cancel();t.setTool('draw');return;}
- // Edit starts in multi-selection. Preserve ordinary selections; a division
- // operation must still be cancelled before moving to another list.
+ // Edit defaults to direct Move while retaining an ordinary selection.
  if(group==='edit'){
   if(['divide','ratio','split'].includes(state.tool))t.cancel();
-  t.setTool('multi');return;
+  t.openEditGroup();return;
+ }
+ // Switching to a different list must stop a live edit so a later tap
+ // cannot accidentally move/copy/delete a fold in another workflow.
+ if(t.isEditTool(state.tool)){
+  if(group==='geometry'||group==='divide')t.cancel();
+  t.setTool(group==='select'?'multi':'select');return;
  }
 
  // Leaving the division list cancels the entire division tool, even if
