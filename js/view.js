@@ -1,11 +1,11 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.5.8';
-import {state,selectedLines} from './state.js?v=2.5.8';
-import {SIZE,pt,clamp,dist} from './geometry.js?v=2.5.8';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.8';
-import {$,labels,selectionModeTools} from './ui.js?v=2.5.8';
-import {vertexData} from './snap.js?v=2.5.8';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.8';
-import {isMultiTool,partsKey,at} from './multidivision.js?v=2.5.8';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.5.9';
+import {state,selectedLines} from './state.js?v=2.5.9';
+import {SIZE,pt,clamp,dist} from './geometry.js?v=2.5.9';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.9';
+import {$,labels,selectionModeTools} from './ui.js?v=2.5.9';
+import {vertexData} from './snap.js?v=2.5.9';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.9';
+import {isMultiTool,partsKey,at} from './multidivision.js?v=2.5.9';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -90,7 +90,7 @@ export const mark=(p,color)=>dot(p,preview(),color);
 function label(p,text,color,parent){const margin=Math.min(20/state.zoom,SIZE/2),x=clamp(p.x,margin,SIZE-margin),y=clamp(p.y,margin,SIZE-margin);el('text',{x,y,fill:color,'font-size':12/state.zoom,'font-weight':650,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke',stroke:'#fff','stroke-width':3/state.zoom,'stroke-linejoin':'round'},parent).textContent=text;}
 export function lengthLabel(a,b){label(pt((a.x+b.x)/2+10/state.zoom,(a.y+b.y)/2-15/state.zoom),format(dist(a,b)*state.grid/SIZE,4)+' grid','#168b55',preview());}
 export function drawGrid(){const g=$('grid');g.replaceChildren();if(!state.showGrid)return;let d='';for(let i=1;i<state.grid;i++){const p=SIZE*i/state.grid;d+='M'+p+' 0V'+SIZE+'M0 '+p+'H'+SIZE+' ';}el('path',{d,stroke:'#dcdfe3','stroke-width':.65,'vector-effect':'non-scaling-stroke',fill:'none'},g);}
-export function renderSelection(){const g=$('selection');g.replaceChildren();for(const l of selectedLines()){svgLine(l,g,'#16b866',3.6);dot(l.a,g,'#16b866',3);dot(l.b,g,'#16b866',3);} $('selectedCount').textContent=state.selected.size+'本';for(const b of document.querySelectorAll('[data-needs-selection]'))b.disabled=!state.selected.size;}
+export function renderSelection(){const g=$('selection');g.replaceChildren();for(const l of selectedLines()){svgLine(l,g,'#16b866',3.6);dot(l.a,g,'#16b866',3);dot(l.b,g,'#16b866',3);} $('selectedCount').textContent=state.selected.size+'本';for(const b of document.querySelectorAll('[data-needs-selection]'))b.disabled=state.selected.size<(Number(b.dataset.minSelection)||1);}
 export function renderMeasurements(){const g=$('measureLayer');g.replaceChildren();const info=$('measureInfo');info.replaceChildren();info.hidden=!state.measure;if(!state.measure)return;const rows=measureRows();if(!rows.length)info.textContent='線分を選択してください';for(const [name,value,kind=''] of rows){const row=document.createElement('div');row.className='measureRow';const title=document.createElement('div');title.className='measureLabel';title.textContent=name;const v=document.createElement('div');v.className='measureValue '+kind;v.textContent=typeof value==='number'?format(value)+' grid':value;row.append(title,v);if(typeof value==='number'&&state.exact){const s=exact(value);if(s&&s!==format(value)){const e=document.createElement('div');e.className='measureExact';e.textContent='近似式：'+s;row.append(e);}}info.append(row);}renderDimensions();}
 function renderDimensions(){const g=$('measureLayer');g.replaceChildren();const c={X:'#c78415',Y:'#2563eb',L:'#168b55'};for(const d of dimensionData()){if(d.a&&d.b)svgLine(d,g,c[d.kind],1.4,'5 3');if(d.text)label(d.pos,d.text,c[d.kind],g);}}
 function drawMarks(){const g=$('markers');g.replaceChildren();for(const p of state.marks)el('circle',{cx:p.x,cy:p.y,r:8/state.zoom,stroke:p.color||'#ff6600','stroke-width':2.5,fill:'none','vector-effect':'non-scaling-stroke'},g);}

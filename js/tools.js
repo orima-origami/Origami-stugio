@@ -1,15 +1,16 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.8';
-import * as g from './geometry.js?v=2.5.8';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.8';
-import {isMultiTool} from './multidivision.js?v=2.5.8';
-import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.8';
-import {nearestLine,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.5.8';
-import * as v from './view.js?v=2.5.8';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.8';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.8';
-import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels,inEditWorkflow} from './ui.js?v=2.5.8';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.9';
+import * as g from './geometry.js?v=2.5.9';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.9';
+import {isMultiTool} from './multidivision.js?v=2.5.9';
+import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.9';
+import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.5.9';
+import * as v from './view.js?v=2.5.9';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.9';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.9';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.5.9';
+import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels,inEditWorkflow} from './ui.js?v=2.5.9';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.8';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.9';
 const selectedTools=['select','multi','range'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -123,7 +124,7 @@ const translationMode=()=>{const mode=$('translationMethod')?.value;return ['dra
 const mirrorMode=()=>$('mirrorMethod')?.value==='line'?'line':'points';
 const readNumber=id=>{const raw=$(id)?.value;return raw!=null&&String(raw).trim()!==''?Number(raw):NaN;};
 const isMoving=()=>state.tool==='move'||state.tool==='rotateMove';
-export const isEditTool=tool=>ops.includes(tool)||tool==='delete';
+export const isEditTool=tool=>ops.includes(tool)||tool==='delete'||tool==='mergePoint';
 const moveDragHint=()=>state.selected.size?'タップで選択・解除、ドラッグで移動（空白で全解除）':'線分を直接ドラッグで移動、タップで複数選択';
 function operationHint(){
  if(state.tool==='move'&&inEditWorkflow()&&translationMode()==='drag')return moveDragHint();
@@ -193,7 +194,7 @@ export function openEditGroup(){
   if(!state.pending&&state.selected.size){state.pending=operationSource();status(operationHint());}
   v.renderUI();return;
  }
- if(state.tool==='delete'||(ops.includes(state.tool)&&state.pending?.source)){
+ if(['delete','mergePoint'].includes(state.tool)||(ops.includes(state.tool)&&state.pending?.source)){
   v.renderUI();return;
  }
  enterEditMove();
@@ -331,10 +332,47 @@ function previewOperation(s,raw){
  if(s.points.length||['rotate','rotateMove'].includes(tool))drawPlacement(s,getSpec(s,p));
  v.mark(p);
 }
+const mergeErrors={missing:'分割点をタップしてください',endpoint:'この端点は統合できません',junction:'交差点・分岐点は削除できません',attribute:'異なる属性の境界点は削除できません',angle:'一直線上にない線分や重複線は統合できません',noMerge:'選択内に統合できる連続線分がありません'};
+let mergePointCache=null;
+function nearestMergePoint(raw){
+ let hit=null,best=12/Math.max(state.zoom,1e-9);
+ for(const {p} of vertexData()){
+  const d=dist(p,raw);
+  if(d<best){best=d;hit=p;}
+ }
+ if(!hit)return null;
+ if(mergePointCache?.source===state.lines&&mergePointCache.p===hit)return mergePointCache;
+ mergePointCache={source:state.lines,p:hit,result:inspectMergePoint(state.lines,hit)};
+ return mergePointCache;
+}
+function finishMerge(result){
+ if(!result.ok){status(mergeErrors[result.reason]||mergeErrors.noMerge);return false;}
+ const msg='分割点を'+result.removedPoints+'箇所削除（'+result.mergedCount+'本に統合）';
+ // No automatic global re-splitting: the approved vertices have no other
+ // incident creases. Preserve every untouched line and record one Undo.
+ finish(result.lines,result.selection,msg);
+ if(inEditWorkflow())enterEditMove(msg);
+ return true;
+}
+function clickMergePoint(raw){
+ const hit=nearestMergePoint(raw);
+ if(!hit){status(mergeErrors.missing);return;}
+ if(!hit.result.ok){status(mergeErrors[hit.result.reason]);return;}
+ finishMerge(mergeAtPoint(state.lines,hit.p));
+}
+function previewMergePoint(raw){
+ const hit=nearestMergePoint(raw);
+ if(!hit)return;
+ if(hit.result.ok)for(const i of hit.result.indices)v.highlight(state.lines[i]);
+ v.mark(hit.p,hit.result.ok?'#16b866':'#d97706');
+ const z=Math.max(state.zoom,1e-9);
+ v.el('circle',{cx:hit.p.x,cy:hit.p.y,r:8/z,fill:'none',stroke:hit.result.ok?'#16b866':'#d97706','stroke-width':2,'vector-effect':'non-scaling-stroke'},v.preview());
+}
 export function click(raw){
  try{commitClick(raw);}finally{v.renderConstructionPoints();v.renderMultiGuides();}
 }
 function commitClick(raw){const tool=state.tool;if(tool==='pan'||tool==='range')return;
+ if(tool==='mergePoint'){clickMergePoint(raw);return;}
  if(tool==='typeSelect'){
   const hit=nearestLine(raw);
   if(hit)selectByAttribute(hit.line.type);else status(selectionHint());
@@ -353,7 +391,7 @@ function commitClick(raw){const tool=state.tool;if(tool==='pan'||tool==='range')
  if(['perpBisector','perpendicular','parallel'].includes(tool)){if(s.guide){const q=snapOnLine(raw,s.guide);if(!s.first){s.first=q;status('作図範囲の終点を指定');return;}addOne(line(s.first,q,state.attribute));return;}if(!s.points.length){s.points.push(p);status(tool==='perpBisector'?'2点目を指定':'基準となる線分を選択');return;}if(tool==='perpBisector'){s.guide=perpBisector(s.points[0],p,state.attribute);if(!s.guide){status('異なる2点を指定');return;}s.points.push(p);}else{const hit=nearestLine(raw,true);if(!hit){status('基準線分を選択してください');return;}s.ref=hit.line;const d=sub(hit.line.b,hit.line.a);s.guide=clip(s.points[0],tool==='perpendicular'?normal(d):d,false,state.attribute);if(!s.guide){status('作図できません');return;}}status('作図範囲の始点を指定');return;}
 }
 function bisectorRay(b,raw){let d=b.dir;if(b.straight&&dot(sub(raw,b.origin),d)<0)d=mul(d,-1);return clip(b.origin,d,true,state.attribute);}
-function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(!inside(raw)&&tool!=='range')return;if(isMultiTool(tool)){previewMulti(raw);return;}
+function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(!inside(raw)&&tool!=='range'&&tool!=='mergePoint')return;if(tool==='mergePoint'){previewMergePoint(raw);return;}if(isMultiTool(tool)){previewMulti(raw);return;}
  if(tool==='typeSelect'||tool==='chain'){
   const hit=nearestLine(raw);
   if(hit)previewSelectionHits(tool==='typeSelect'?attributeIndices(state.lines,hit.line.type):connectedHits(hit.index));
@@ -427,6 +465,7 @@ function applySelection(hits,description){
  status(mode==='add'?'選択追加：'+(n-before)+'本（合計 '+n+'本）':mode==='subtract'?'選択除外：'+(before-n)+'本（合計 '+n+'本）':description==='範囲'?n+'本を範囲選択':description+n+'本選択');
 }
 export function edit(action){
+ if(action==='mergeSelected'){finishMerge(mergeSelectedLines(state.lines,state.selected));return;}
  if(ops.includes(action)){startOperation(action);return;}
  resetPending();
  if(action==='all'||action==='none'){
