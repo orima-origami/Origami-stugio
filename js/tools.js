@@ -1,16 +1,16 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.10';
-import * as g from './geometry.js?v=2.5.10';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.10';
-import {isMultiTool} from './multidivision.js?v=2.5.10';
-import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.10';
-import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.5.10';
-import * as v from './view.js?v=2.5.10';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.10';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.10';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.5.10';
-import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels,inEditWorkflow} from './ui.js?v=2.5.10';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.11';
+import * as g from './geometry.js?v=2.5.11';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.11';
+import {isMultiTool} from './multidivision.js?v=2.5.11';
+import {clickMulti,previewMulti} from './multi-tool.js?v=2.5.11';
+import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.5.11';
+import * as v from './view.js?v=2.5.11';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.11';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.11';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.5.11';
+import {$,labels,hints,status,rangeHint,rangeModeLabels,selectionModeTools,creaseTypeLabels,inEditWorkflow} from './ui.js?v=2.5.11';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.10';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.11';
 const selectedTools=['select','multi','range'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -357,7 +357,8 @@ function finishMerge(result,continuePoint=false){
  const msg='分割点を'+result.removedPoints+'箇所削除（'+result.mergedCount+'本に統合）';
  // No automatic global re-splitting: the approved vertices have no other
  // incident creases. Preserve every untouched line and record one Undo.
- finish(result.lines,result.selection,msg);
+ // A single-point deletion leaves no selected lines; bulk merge keeps its selection.
+ finish(result.lines,continuePoint?[]:result.selection,msg);
  if(continuePoint)status(msg+'。次の分割点をタップ');
  else if(inEditWorkflow())enterEditMove(msg);
  return true;

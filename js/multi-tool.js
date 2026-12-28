@@ -1,11 +1,11 @@
 // Interactive multi-section workflow. Keeps accepted base points and guide
 // sets separate from transient previews, and delegates atomic commits.
-import {state} from './state.js?v=2.5.10';
-import {EPS,dist} from './geometry.js?v=2.5.10';
-import {snapPoint,snapOnLine} from './snap.js?v=2.5.10';
-import {isMultiTool,partsKey,normalizeParts,angleGuideSets,perpendicularGuideSet,nearestGuide,offsetOnGuide,generateMultiLines,at} from './multidivision.js?v=2.5.10';
-import * as v from './view.js?v=2.5.10';
-import {status} from './ui.js?v=2.5.10';
+import {state} from './state.js?v=2.5.11';
+import {EPS,dist} from './geometry.js?v=2.5.11';
+import {snapPoint,snapOnLine} from './snap.js?v=2.5.11';
+import {isMultiTool,partsKey,normalizeParts,angleGuideSets,perpendicularGuideSet,nearestGuide,offsetOnGuide,generateMultiLines,at} from './multidivision.js?v=2.5.11';
+import * as v from './view.js?v=2.5.11';
+import {status} from './ui.js?v=2.5.11';
 
 const required=tool=>tool==='angleMulti'?3:2;
 const count=tool=>state[partsKey(tool)];
