@@ -1,11 +1,11 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.5.11';
-import {state,selectedLines} from './state.js?v=2.5.11';
-import {SIZE,pt,clamp,dist} from './geometry.js?v=2.5.11';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.11';
-import {$,labels,selectionModeTools} from './ui.js?v=2.5.11';
-import {vertexData} from './snap.js?v=2.5.11';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.11';
-import {isMultiTool,partsKey,at} from './multidivision.js?v=2.5.11';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.5.12';
+import {state,selectedLines} from './state.js?v=2.5.12';
+import {SIZE,EPS,pt,clamp,dist} from './geometry.js?v=2.5.12';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.5.12';
+import {$,labels,selectionModeTools,rangeSelectionTools} from './ui.js?v=2.5.12';
+import {vertexData} from './snap.js?v=2.5.12';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.5.12';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.5.12';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -15,36 +15,54 @@ export const preview=()=>$('preview');
 // A separate SVG layer keeps accepted points visible even when the cursor
 // leaves, a pinch clears the preview, or a pen/finger is released.
 let lastConstructionLayer=null,lastConstructionKey=null;
-export function renderConstructionPoints(){
+export function renderConstructionPoints(pending=state.pending){
  const group=$('constructionPoints');
  if(!group)return; // During a staged update, old HTML has no new layer.
- const points=state.showConstructionPoints?confirmedPoints(state.tool,state.pending):[];
- const key=JSON.stringify([state.zoom,points]);
+ const points=state.showConstructionPoints?confirmedPoints(state.tool,pending):[];
+ const key=JSON.stringify([state.zoom,state.tool,points]);
  if(group===lastConstructionLayer&&key===lastConstructionKey)return;
  lastConstructionLayer=group;lastConstructionKey=key;
  group.replaceChildren();
  const z=Math.max(state.zoom,1e-9);
  for(const {point,number,label} of numberedPoints(points,z)){
   const marker=el('g',{'data-confirmed-point':number},group);
-  dot(point,marker,'#f59e0b',5);
-  el('text',{x:label.x,y:label.y,fill:'#a04b00','font-size':12/z,'font-weight':750,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke',stroke:'#fff','stroke-width':3/z,'stroke-linejoin':'round'},marker).textContent=String(number);
+  const end=state.tool==='perpMulti'&&number===4;
+  dot(point,marker,end?'#2563eb':'#f59e0b',5);
+  el('text',{x:label.x,y:label.y,fill:end?'#1d4ed8':'#a04b00','font-size':12/z,'font-weight':750,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke',stroke:'#fff','stroke-width':3/z,'stroke-linejoin':'round'},marker).textContent=String(number);
  }
 }
-// Persistent multi-division guides stay visible between touch/pen taps.
-let lastMultiLayer=null,lastMultiSets=null,lastMultiStart=null;
-export function renderMultiGuides(){
+// Persistent guides, provisional crease segments and draggable endpoints.
+// An override draws a drag candidate without touching the pending operation.
+let lastMultiLayer=null,lastMultiSets=null,lastMultiKey=null;
+export function renderMultiGuides(draft=state.pending){
  const group=$('multiGuides');
  if(!group)return;
- const pending=isMultiTool(state.tool)?state.pending:null;
- const sets=pending?.multiSets||null,start=pending?.multiStart??null;
- if(group===lastMultiLayer&&sets===lastMultiSets&&start===lastMultiStart)return;
- lastMultiLayer=group;lastMultiSets=sets;lastMultiStart=start;
+ const pending=isMultiTool(state.tool)?draft:null;
+ const sets=pending?.multiSets||null,start=pending?.multiStart??null,end=pending?.multiEnd??null;
+ const ready=state.tool==='perpMulti'&&Number.isFinite(start)&&Number.isFinite(end);
+ const apply=$('applyMultiRange');
+ if(apply){apply.hidden=!ready;apply.disabled=!ready||Math.abs(start-end)<=EPS;}
+ const key=JSON.stringify([state.zoom,state.grid,start,end,state.attribute,state.alternateFolds]);
+ if(group===lastMultiLayer&&sets===lastMultiSets&&key===lastMultiKey)return;
+ lastMultiLayer=group;lastMultiSets=sets;lastMultiKey=key;
  group.replaceChildren();
  for(const set of sets||[]){
   for(const g of set.guides)svgLine(g.line,group,'#8c9197',1,'5 4');
-  if(set.kind==='perp'&&Number.isFinite(start)){
-   const gs=set.guides;
-   svgLine({a:at(gs[0],start),b:at(gs.at(-1),start)},group,'#d97706',1.5,'4 3');
+  if(set.kind!=='perp')continue;
+  for(const l of generateMultiLines(set,start,end,state.attribute,state.alternateFolds))
+   svgLine(l,group,colors[l.type],2.4,'5 3');
+  const gs=set.guides;
+  for(const [offset,color,kind] of [[start,'#d97706','start'],[end,'#2563eb','end']]){
+   if(!Number.isFinite(offset))continue;
+   svgLine({a:at(gs[0],offset),b:at(gs.at(-1),offset)},group,color,1.5,'4 3');
+   for(const guide of gs){
+    const p=at(guide,offset);
+    el('circle',{cx:p.x,cy:p.y,r:7/state.zoom,fill:'#fff',stroke:color,'stroke-width':2.5,'vector-effect':'non-scaling-stroke','data-range-handle':kind},group);
+   }
+  }
+  if(ready&&Math.abs(start-end)>EPS){
+   const guide=gs[0],a=at(guide,start),b=at(guide,end);
+   label(pt((a.x+b.x)/2+10/state.zoom,(a.y+b.y)/2-15/state.zoom),format(dist(a,b)*state.grid/SIZE,4)+' grid','#168b55',group);
   }
  }
 }
@@ -58,7 +76,7 @@ export function renderMultiOptions(){
  $('alternateFolds').checked=state.alternateFolds;
  $('alternateFolds').disabled=!['M','V'].includes(state.attribute);
 }
-export function clearPreview(){preview().replaceChildren();if($('placementStatus'))$('placementStatus').textContent='';state.snapTarget=null;$('snapStatus').textContent='';renderConstructionPoints();renderMultiGuides();}
+export function clearPreview(restorePersistent=true){preview().replaceChildren();if($('placementStatus'))$('placementStatus').textContent='';state.snapTarget=null;$('snapStatus').textContent='';if(restorePersistent){renderConstructionPoints();renderMultiGuides();}}
 const snapLabels={endpoint:'端点',intersection:'交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点',line:'線分上',guide:'作図ガイド上'};
 export function renderSnapTarget(){
   const target=state.snapTarget;
@@ -97,10 +115,11 @@ function drawMarks(){const g=$('markers');g.replaceChildren();for(const p of sta
 export function renderRangeOptions(){
  const options=$('rangeOptions');
  if(!options)return;
- options.hidden=state.tool!=='range';
+ options.hidden=!rangeSelectionTools.includes(state.tool);
  const modes=$('selectionModeOptions'),chain=$('chainOptions'),types=$('typeSelectionOptions');
  if(modes)modes.hidden=!selectionModeTools.includes(state.tool);
- if(chain)chain.hidden=state.tool!=='chain'&&!(state.tool==='range'&&state.rangeExpand);
+ if($('rangeModeLabel'))$('rangeModeLabel').textContent=state.tool==='multi'?'範囲の選択方法':'選択方法';
+ if(chain)chain.hidden=state.tool!=='chain'&&!(rangeSelectionTools.includes(state.tool)&&state.rangeExpand);
  if($('rangeExpand'))$('rangeExpand').checked=state.rangeExpand;
  if($('rangeTypesAll'))$('rangeTypesAll').disabled=state.rangeTypes.length===3;
  for(const b of document.querySelectorAll('[data-range-type]')){
@@ -130,7 +149,7 @@ export function renderTransformOptions(){
  $('rotateOptions').hidden=!rotation;
  $('rotationCountOptions').hidden=state.tool!=='rotate';
 }
-export function renderUI(){renderMultiOptions();renderRangeOptions();renderTransformOptions();for(const b of document.querySelectorAll('[data-tool]')){const active=b.dataset.tool===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-action]'))if(EDIT_TOOLS.includes(b.dataset.action)){const active=b.dataset.action===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-attribute]'))b.classList.toggle('active',b.dataset.attribute===state.attribute);$('activeTool').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';if(!$('transformOptions'))$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
+export function renderUI(){renderMultiGuides();renderMultiOptions();renderRangeOptions();renderTransformOptions();for(const b of document.querySelectorAll('[data-tool]')){const active=b.dataset.tool===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-action]'))if(EDIT_TOOLS.includes(b.dataset.action)){const active=b.dataset.action===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-attribute]'))b.classList.toggle('active',b.dataset.attribute===state.attribute);$('activeTool').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';if(!$('transformOptions'))$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
 export function render(){const g=$('creases');g.replaceChildren();for(const l of state.lines)svgLine(l,g,colors[l.type]);renderVertices();renderSelection();renderMeasurements();drawMarks();renderConstructionPoints();renderMultiGuides();renderUI();if(!state.marks.length)$('result').textContent='';}
 export function transform(){ $('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';renderVertices();renderSelection();renderDimensions();drawMarks();renderConstructionPoints();renderMultiGuides();}
 export function local(e){const r=$('canvas').getBoundingClientRect();return pt(e.clientX-r.left,e.clientY-r.top);}
