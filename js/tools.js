@@ -1,16 +1,16 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.14';
-import * as g from './geometry.js?v=2.5.14';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.14';
-import {isMultiTool} from './multidivision.js?v=2.5.14';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.5.14';
-import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.5.14';
-import * as v from './view.js?v=2.5.14';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.14';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.14';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.5.14';
-import {$,labels,hints,status,rangeHint,rangeSelectionTools,selectionModeTools,defaultRangeMode,creaseTypeLabels,inEditWorkflow} from './ui.js?v=2.5.14';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.5.15';
+import * as g from './geometry.js?v=2.5.15';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.5.15';
+import {isMultiTool} from './multidivision.js?v=2.5.15';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.5.15';
+import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.5.15';
+import * as v from './view.js?v=2.5.15';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.5.15';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.5.15';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.5.15';
+import {$,labels,hints,status,rangeHint,rangeSelectionTools,selectionModeTools,defaultRangeMode,creaseTypeLabels,inEditWorkflow} from './ui.js?v=2.5.15';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.14';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.5.15';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -18,7 +18,7 @@ function selectionHint(){
  const tool=state.tool;
  if(rangeSelectionTools.includes(tool)){
   const hint=tool==='multi'?'タップで個別選択・解除、空白で全解除':
-   tool==='typeSelect'?'タップで全体から同属性を選択':
+   tool==='typeSelect'?'タップで全体から同属性を選択、空白タップで全解除':
    tool==='chain'?'タップで連続線分を選択':operationHint();
   if(!state.rangeTypes.length)return hint+'。範囲の対象属性を1つ以上選択してください';
   const details=[state.rangeTypes.length===3?'':state.rangeTypes.map(t=>creaseTypeLabels[t]).join('・'),(state.rangeExpand||tool==='chain')?'連続線分まで':''].filter(Boolean);
@@ -395,7 +395,14 @@ function commitClick(raw){const tool=state.tool;if(tool==='pan')return;
  if(tool==='mergePoint'){clickMergePoint(raw);return;}
  if(tool==='typeSelect'){
   const hit=nearestLine(raw);
-  if(hit)selectByAttribute(hit.line.type);else status(selectionHint());
+  if(hit)selectByAttribute(hit.line.type);
+  else{
+   // A blank tap explicitly deselects everything in every selection mode.
+   // Keep the mode, attribute filters and range configuration for reuse.
+   state.selected.clear();state.rangeRevision++;
+   v.clearPreview();v.renderSelection();v.renderMeasurements();v.renderTransformOptions();
+   status('選択を解除しました。'+selectionHint());
+  }
   return;
  }
  if(tool==='chain'){
