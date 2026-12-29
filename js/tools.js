@@ -1,16 +1,16 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.6.0';
-import * as g from './geometry.js?v=2.6.0';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.0';
-import {isMultiTool} from './multidivision.js?v=2.6.0';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.0';
-import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.0';
-import * as v from './view.js?v=2.6.0';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.0';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.0';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.0';
-import {$,labels,hints,status,rangeHint,rangeSelectionTools,selectionModeTools,defaultRangeMode,creaseTypeLabels,inEditWorkflow} from './ui.js?v=2.6.0';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.6.1';
+import * as g from './geometry.js?v=2.6.1';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.1';
+import {isMultiTool} from './multidivision.js?v=2.6.1';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.1';
+import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.1';
+import * as v from './view.js?v=2.6.1';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.1';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.1';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.1';
+import {$,labels,hints,status,rangeHint,rangeSelectionTools,selectionModeTools,defaultRangeMode,creaseTypeLabels,inEditWorkflow} from './ui.js?v=2.6.1';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement} from './edit-transform.js?v=2.6.0';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement,nearestGridAxis} from './edit-transform.js?v=2.6.1';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -133,7 +133,19 @@ function rangeParams(l,a,b){const n=count('divideCount',2,128,3),x=g.param(a,l),
 function newPending(){return state.pending||(state.pending={points:[]});}
 function getPoint(raw){return snapPoint(raw);}
 const translationMode=()=>{const mode=$('translationMethod')?.value;return ['drag','points','numeric'].includes(mode)?mode:'points';};
-const mirrorMode=()=>$('mirrorMethod')?.value==='line'?'line':'points';
+const mirrorMode=()=>{
+ const mode=$('mirrorMethod')?.value;
+ return ['line','gridV','gridH','points'].includes(mode)?mode:'line';
+};
+function mirrorAxis(raw){
+ const mode=mirrorMode();
+ if(mode==='line'){
+  const hit=nearestLine(raw,true);
+  if(hit)return hit.line; // Preserve existing line selection priority.
+ }
+ if(!state.showGrid||mode==='points')return null;
+ return nearestGridAxis(raw,state.grid,state.zoom,mode==='gridV'?'vertical':mode==='gridH'?'horizontal':'both');
+}
 const readNumber=id=>{const raw=$(id)?.value;return raw!=null&&String(raw).trim()!==''?Number(raw):NaN;};
 const isMoving=()=>state.tool==='move'||state.tool==='rotateMove';
 export const isEditTool=tool=>ops.includes(tool)||tool==='delete'||tool==='mergePoint';
@@ -144,7 +156,11 @@ function operationHint(){
  if(state.tool==='move'&&translationMode()==='points')return (state.pending?.points?.length?'配置先の点を指定':'移動の基準点を指定')+'（範囲ドラッグで選択し直し）';
  if(['copy','move'].includes(state.tool)&&translationMode()==='drag')return '選択した線分をドラッグして配置';
  if(['copy','move'].includes(state.tool)&&translationMode()==='numeric')return 'グリッド単位で横・縦の移動量を指定';
- if(state.tool==='mirror'&&mirrorMode()==='line')return '対称軸にする既存の線分を選択';
+ if(state.tool==='mirror'){
+  const mode=mirrorMode();
+  if(mode==='line')return state.showGrid?'対称軸にする線分またはグリッドを指定':'対称軸にする既存の線分を選択';
+  if(mode==='gridV'||mode==='gridH')return state.showGrid?'対称軸にするグリッドの'+(mode==='gridV'?'縦線':'横線')+'を指定':'グリッドを表示してください';
+ }
  return hints[state.tool];
 }
 function getSpec(s,p,axis=null){
@@ -158,31 +174,47 @@ function getSpec(s,p,axis=null){
 }
 const editError={empty:'線分を選択してください',invalid:'異なる点・有効な数値を指定してください',limit:'複製する線分が多すぎます（最大4,000本）',outside:'用紙外には配置できません',conflict:'既存または複製する線分と重複するため配置できません',noop:'同じ線分のため変更はありません'};
 function placement(s,spec,autoSplit=false){
- const result=transformLines(s.source,spec);
+ // Resolve overlaps within a mirrored set in stable document order, not
+ // the order in which its source lines happened to be selected.
+ const source=spec.kind==='mirror'?s.source.map((l,i)=>({l,index:s.indices[i]})).sort((a,b)=>a.index-b.index).map(x=>x.l):s.source;
+ const result=transformLines(source,spec);
  if(!result.ok)return {result,plan:result};
- const plan=planPlacement(state.lines,s.indices,result.lines,{move:isMoving(),overwrite:!!$('editOverwrite')?.checked,autoSplit});
+ const options={move:isMoving(),overwrite:!!$('editOverwrite')?.checked,autoSplit};
+ const plan=spec.kind==='mirror'?planMirrorPlacement(state.lines,result.lines,options):planPlacement(state.lines,s.indices,result.lines,options);
  return {result,plan};
 }
 function drawPlacement(s,spec){
  const {result,plan}=placement(s,spec);
  const byColor=new Map();
- for(const l of result.lines){
+ for(const l of (plan.ok&&plan.previewLines?(plan.unchanged?[]:plan.previewLines):result.lines)){
   const color=plan.ok?v.colors[l.type]:'#d97706';
   byColor.set(color,(byColor.get(color)||'')+'M'+l.a.x+' '+l.a.y+'L'+l.b.x+' '+l.b.y+' ');
  }
  for(const [color,d] of byColor)v.el('path',{d,fill:'none',stroke:color,'stroke-width':2.6,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke','stroke-linecap':'round'},v.preview());
- if($('placementStatus'))$('placementStatus').textContent=plan.ok?plan.placedCount+'本を配置可能'+(plan.overwrittenCount?'（既存線を上書き）':''):editError[plan.reason];
+ if($('placementStatus'))$('placementStatus').textContent=plan.ok?(plan.unchanged?'重複のみ：変更なし':plan.placedCount+'本を配置可能'+placementNotes(plan)):editError[plan.reason];
+}
+function placementNotes(plan){
+ return (plan.trimmedCount?'（重複部分を整理）':'')+(plan.overwrittenCount?'（既存線を上書き）':'');
 }
 function commitPlacement(s,spec){
  const {plan}=placement(s,spec,state.autoSplit);
  if(!plan.ok){status(editError[plan.reason]);return false;}
- finish(plan.lines,plan.selection,plan.placedCount+'本を配置しました'+(plan.overwrittenCount?'（重複部分を上書き）':'')+(plan.splitCount?'（自動分割：+'+plan.splitCount+'本）':''));
+ if(plan.unchanged){
+  // An entirely coincident mirror is a successful no-op, not a conflict.
+  // Keep the selection and history; finish the editing workflow normally.
+  const msg='重複のみのため変更はありません';
+  if(inEditWorkflow())enterEditMove(msg);
+  else{setTool('multi');status(msg);}
+  return true;
+ }
+ const message=plan.placedCount+'本を配置しました'+placementNotes(plan)+(plan.splitCount?'（自動分割：+'+plan.splitCount+'本）':'');
+ finish(plan.lines,plan.selection,message);
  if(state.tool==='move'){
   // Refresh the source using the actual result, including intersection splits.
   state.pending=operationSource();state.rangeRevision++;v.renderUI();
   status(plan.placedCount+'本を移動しました。'+operationHint());
  }else if(inEditWorkflow()){
-  enterEditMove(plan.placedCount+'本を配置しました'+(plan.overwrittenCount?'（重複部分を上書き）':'')+(plan.splitCount?'（自動分割：+'+plan.splitCount+'本）':''));
+  enterEditMove(message);
  }else{state.tool='multi';state.rangeMode=defaultRangeMode('multi');state.rangeRevision++;v.renderUI();}
  return true;
 }
@@ -230,7 +262,7 @@ export function updateOperationOptions(resetPoints=false){
  if(resetPoints&&state.pending)state.pending.points=[];
  if(resetPoints&&state.tool==='move')state.moveRangeOnly=false;
  state.rangeRevision++;v.clearPreview();v.renderTransformOptions();v.renderRangeOptions();
- if(resetPoints)status(operationHint());
+ if(resetPoints||(state.tool==='mirror'&&mirrorMode()!=='points'))status(operationHint());
  if(['copy','move'].includes(state.tool)&&translationMode()==='numeric')previewNumericPlacement();
 }
 // A grab is stored in the pointer gesture, not in the document. The grabbed
@@ -323,10 +355,10 @@ function operationClick(raw){
  const s=state.pending;if(!s?.source){status('線分を選択して編集メニューから開始してください');return;}
  const tool=state.tool;
  if(['copy','move'].includes(tool)&&translationMode()!=='points'){status(operationHint());return;}
- if(tool==='mirror'&&mirrorMode()==='line'){
-  const hit=nearestLine(raw,true);
-  if(!hit){status(operationHint());return;}
-  commitPlacement(s,getSpec(s,null,hit.line));return;
+ if(tool==='mirror'&&mirrorMode()!=='points'){
+  const axis=mirrorAxis(raw);
+  if(!axis){status(operationHint());return;}
+  commitPlacement(s,getSpec(s,null,axis));return;
  }
  const p=getPoint(raw);
  if(!['rotate','rotateMove'].includes(tool)&&!s.points.length){s.points.push(p);status(tool==='mirror'?'対称軸の終点を指定':'配置先の点を指定');return;}
@@ -337,9 +369,9 @@ function previewOperation(s,raw){
  if(!s.source)return;
  if(['copy','move'].includes(tool)&&translationMode()==='drag')return;
  if(['copy','move'].includes(tool)&&translationMode()==='numeric'){drawPlacement(s,getSpec(s,null));return;}
- if(tool==='mirror'&&mirrorMode()==='line'){
-  const hit=nearestLine(raw,true);
-  if(hit){v.highlight(hit.line);drawPlacement(s,getSpec(s,null,hit.line));}
+ if(tool==='mirror'&&mirrorMode()!=='points'){
+  const axis=mirrorAxis(raw);
+  if(axis){v.highlight(axis);drawPlacement(s,getSpec(s,null,axis));}
   return;
  }
  const p=getPoint(raw);
@@ -440,7 +472,7 @@ function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending
 export function showPreview(raw){
  previewTool(raw);
  const s=state.pending,tool=state.tool;
- const wantsPoint=isMultiTool(tool)||tool==='draw'||tool==='bisector'||tool==='perpBisector'||(ops.includes(tool)&&!!s?.source&&!(tool==='mirror'&&mirrorMode()==='line')&&!(['copy','move'].includes(tool)&&translationMode()!=='points'))||(tool==='extend'&&!!s?.ray)||(tool==='divide'&&!!s?.ref)||(['parallel','perpendicular'].includes(tool)&&(!s?.points?.length||!!s?.guide));
+ const wantsPoint=isMultiTool(tool)||tool==='draw'||tool==='bisector'||tool==='perpBisector'||(ops.includes(tool)&&!!s?.source&&!(tool==='mirror'&&mirrorMode()!=='points')&&!(['copy','move'].includes(tool)&&translationMode()!=='points'))||(tool==='extend'&&!!s?.ray)||(tool==='divide'&&!!s?.ref)||(['parallel','perpendicular'].includes(tool)&&(!s?.points?.length||!!s?.guide));
  if(wantsPoint)v.renderSnapTarget();
  else state.snapTarget=null;
 }

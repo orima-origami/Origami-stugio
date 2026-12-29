@@ -1,6 +1,6 @@
 // Pure geometric transforms and atomic placement. Never clamp before validating.
-import {SIZE,EPS,pt,add,sub,mul,dist,inside,line,rotate,reflect,sameLine} from './geometry.js?v=2.6.0';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.0';
+import {SIZE,EPS,pt,add,sub,mul,dist,inside,line,rotate,reflect,sameLine,param,clamp,lerp} from './geometry.js?v=2.6.1';
+import {prepareGeometryEdit,prepareOverwrite,samePattern,overlapLength} from './topology.js?v=2.6.1';
 export const EDIT_TOOLS=['copy','move','mirror','rotate','rotateMove'];
 export const MAX_COPIES=36;
 export function gridOffset(x,y,grid){
@@ -61,4 +61,65 @@ export function planPlacement(original,indices,transformed,{move=false,overwrite
  if(!r.ok)return {ok:false,reason:'conflict'};
  if(samePattern(original,r.lines))return {ok:false,reason:'noop'};
  return {...r,overwrittenCount,placedCount:added.length};
+}
+
+// The grid's visible horizontal/vertical lines can be full reflection axes.
+// Keep the hit radius in screen pixels, independent of zoom and snap mode.
+export function nearestGridAxis(raw,grid,zoom,orientation='both'){
+ if(!inside(raw)||!Number.isInteger(grid)||grid<1||!['both','vertical','horizontal'].includes(orientation))return null;
+ const step=SIZE/grid,limit=12/Math.max(zoom,1e-9);
+ const x=clamp(Math.round(raw.x/step),0,grid)*step,y=clamp(Math.round(raw.y/step),0,grid)*step;
+ const options=[];
+ if(orientation!=='horizontal')options.push({d:Math.abs(raw.x-x),axis:line(pt(x,0),pt(x,SIZE),'U')});
+ if(orientation!=='vertical')options.push({d:Math.abs(raw.y-y),axis:line(pt(0,y),pt(SIZE,y),'U')});
+ // At an exact crossing vertical is the deterministic default; the explicit
+ // orientation options can always disambiguate it.
+ const best=options.reduce((a,b)=>b.d<a.d-EPS?b:a);
+ return best.d<limit?best.axis:null;
+}
+// Return only the portions not already covered by collinear segments.
+// The endpoints and attributes of the covering lines are left intact.
+function uncovered(l,covered){
+ const length=dist(l.a,l.b),intervals=[];
+ for(const other of covered){
+  if(overlapLength(l,other)<=EPS)continue;
+  const a=param(other.a,l),b=param(other.b,l);
+  intervals.push([clamp(Math.min(a,b)),clamp(Math.max(a,b))]);
+ }
+ if(!intervals.length)return {pieces:[l],trimmed:false};
+ intervals.sort((a,b)=>a[0]-b[0]);
+ const pieces=[];
+ let end=0;
+ function keep(a,b){
+  if((b-a)*length>EPS)pieces.push(line(lerp(l.a,l.b,a),lerp(l.a,l.b,b),l.type));
+ }
+ for(const [a,b] of intervals){keep(end,a);end=Math.max(end,b);}
+ keep(end,1);
+ return {pieces,trimmed:true};
+}
+// Mirror only: overlap is not a placement error. Existing lines win unless
+// overwrite is enabled. Within the mirrored set, earlier source lines win.
+// Never append coincident geometry, even for different attributes.
+export function planMirrorPlacement(original,transformed,{overwrite=false,autoSplit=false}={}){
+ if(!transformed.length)return {ok:false,reason:'empty'};
+ if(transformed.some(l=>!inside(l.a)||!inside(l.b)||dist(l.a,l.b)<EPS))return {ok:false,reason:'outside'};
+ const covered=overwrite?[]:[...original],pieces=[];
+ let trimmedCount=0;
+ for(const raw of transformed){
+  const l=line(raw.a,raw.b,raw.type),r=uncovered(l,covered);
+  if(r.trimmed)trimmedCount++;
+  for(const piece of r.pieces){pieces.push(piece);covered.push(piece);}
+ }
+ const result=[...original,...pieces],added=pieces.map((_,i)=>original.length+i);
+ if(!added.length)return {ok:true,unchanged:true,lines:original,selection:[],placedCount:0,trimmedCount,overwrittenCount:0,splitCount:0,previewLines:[]};
+ let input=result,changed=added,selected=added,overwrittenCount=0;
+ if(overwrite){
+  const r=prepareOverwrite(input,changed,{selection:selected});
+  if(!r.ok)return {ok:false,reason:'conflict'};
+  input=r.lines;changed=r.changed;selected=r.selection;overwrittenCount=r.overwrittenCount;
+ }
+ const r=prepareGeometryEdit(input,changed,{autoSplit,selection:selected});
+ if(!r.ok)return {ok:false,reason:'conflict'};
+ const unchanged=samePattern(original,r.lines);
+ return {...r,unchanged,overwrittenCount,trimmedCount,placedCount:pieces.length,previewLines:pieces};
 }
