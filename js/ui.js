@@ -14,4 +14,62 @@ export const rangeHitLabels={contain:'完全包含',cross:'交差'};
 export const rangeModeLabels={replace:'置換',add:'追加',subtract:'除外'};
 export const rangeHint=(hit,mode)=>rangeHitLabels[hit]+'・'+rangeModeLabels[mode]+'：範囲をドラッグ';
 export function status(s){$('status').textContent=s;$('toolHint').textContent=s;}
-export function bindPanels(onResize,onOpenGroup=()=>{}){for(const b of document.querySelectorAll('[data-group]')){const p=document.querySelector('[data-panel="'+b.dataset.group+'"]');b.setAttribute('aria-expanded',String(!p.hidden));b.onclick=()=>{const opening=p.hidden;for(const el of document.querySelectorAll('[data-panel]'))el.hidden=true;for(const el of document.querySelectorAll('[data-group]'))el.setAttribute('aria-expanded','false');p.hidden=!opening;b.setAttribute('aria-expanded',String(opening));if(opening){activeGroup=b.dataset.group;onOpenGroup(activeGroup);}};}for(const [button,panel] of [['leftToggle','tools'],['rightToggle','settings']]){$(button).onclick=()=>{$(panel).hidden=!$(panel).hidden;requestAnimationFrame(onResize);};}if(innerWidth<=600)$('settings').hidden=true;}
+// Show/hide panels without changing the active tool or its pending work.
+export function bindPanels(onResize,onOpenGroup=()=>{}){
+ for(const b of document.querySelectorAll('[data-group]')){
+  const p=document.querySelector('[data-panel="'+b.dataset.group+'"]');
+  b.setAttribute('aria-expanded',String(!p.hidden));
+  b.onclick=()=>{
+   const opening=p.hidden;
+   for(const el of document.querySelectorAll('[data-panel]'))el.hidden=true;
+   for(const el of document.querySelectorAll('[data-group]'))el.setAttribute('aria-expanded','false');
+   p.hidden=!opening;b.setAttribute('aria-expanded',String(opening));
+   if(opening){activeGroup=b.dataset.group;onOpenGroup(activeGroup);}
+  };
+ }
+ const tools=$('tools'),settings=$('settings'),focus=$('focusToggle');
+ const narrow=()=>innerWidth<=600;
+ let restorePanels=null,wasNarrow=narrow();
+ // One overlay at a time on phones, both docked on wider screens.
+ if(wasNarrow){tools.hidden=true;settings.hidden=true;}
+ function sync(){
+  for(const [button,panel] of [[$('leftToggle'),tools],[$('rightToggle'),settings]]){
+   button.setAttribute('aria-expanded',String(!panel.hidden));
+   button.classList.toggle('active',!panel.hidden);
+  }
+  if(focus){
+   const hidden=tools.hidden&&settings.hidden;
+   focus.textContent=hidden?'パネル表示':'集中表示';
+   focus.setAttribute('aria-pressed',String(hidden));
+   focus.classList.toggle('active',hidden);
+  }
+ }
+ for(const [button,panel,other] of [[$('leftToggle'),tools,settings],[$('rightToggle'),settings,tools]]){
+  button.onclick=()=>{
+   panel.hidden=!panel.hidden;
+   restorePanels=null;
+   if(narrow()&&!panel.hidden)other.hidden=true;
+   sync();onResize();
+  };
+ }
+ if(focus)focus.onclick=()=>{
+  if(tools.hidden&&settings.hidden){
+   const previous=restorePanels||[false,narrow()];
+   [tools.hidden,settings.hidden]=previous;
+   if(narrow()&&!tools.hidden&&!settings.hidden)settings.hidden=true;
+   restorePanels=null;
+  }else{
+   restorePanels=[tools.hidden,settings.hidden];
+   tools.hidden=true;settings.hidden=true;
+  }
+  sync();onResize();
+ };
+ // On orientation change keep visibility choices, but prevent overlapping
+ // panels when both were docked before entering the narrow layout.
+ const resize=()=>{
+  const now=narrow();
+  if(now&&!wasNarrow&&!tools.hidden&&!settings.hidden)settings.hidden=true;
+  wasNarrow=now;sync();onResize();
+ };
+ sync();return resize;
+}

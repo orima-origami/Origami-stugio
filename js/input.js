@@ -1,12 +1,12 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.5.15';
-import {dist,pt} from './geometry.js?v=2.5.15';
-import {$,rangeSelectionTools} from './ui.js?v=2.5.15';
-import * as v from './view.js?v=2.5.15';
-import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.5.15';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.5.15';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.5.15';
+import {state} from './state.js?v=2.6.0';
+import {dist,pt} from './geometry.js?v=2.6.0';
+import {$,rangeSelectionTools} from './ui.js?v=2.6.0';
+import * as v from './view.js?v=2.6.0';
+import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.6.0';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.0';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.6.0';
 
 export const PEN_LOCK_MS=8000;
 const TAP_SLOP=4; // CSS pixels, independent of paper zoom
@@ -170,4 +170,7 @@ export function bindInput(){
     tap=null;active=null;clearGesturePreview();inputStatus();
   });
   window.addEventListener('blur',()=>{touches.clear();gesture=null;active=null;tap=null;gestureBlocked=false;state.penDown=false;inputStatus();clearGesturePreview();});
+  // Layout changes must not release an earlier pointer into new coordinates.
+  // Keep tracked touches blocked until they lift; keep accepted construction.
+  return ()=>{active=null;tap=null;gesture=null;gestureBlocked=touches.size>0;clearGesturePreview();};
 }
