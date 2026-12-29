@@ -1,11 +1,11 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.1';
-import {state,selectedLines} from './state.js?v=2.6.1';
-import {SIZE,EPS,pt,clamp,dist} from './geometry.js?v=2.6.1';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.1';
-import {$,labels,selectionModeTools,rangeSelectionTools} from './ui.js?v=2.6.1';
-import {vertexData} from './snap.js?v=2.6.1';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.1';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.1';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.2';
+import {state,selectedLines} from './state.js?v=2.6.2';
+import {SIZE,EPS,pt,clamp,dist} from './geometry.js?v=2.6.2';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.2';
+import {$,labels,rangeSelectionActive,editSourceSelecting} from './ui.js?v=2.6.2';
+import {vertexData} from './snap.js?v=2.6.2';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.2';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.2';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -120,20 +120,23 @@ function drawMarks(){const g=$('markers');g.replaceChildren();for(const p of sta
 export function renderRangeOptions(){
  const options=$('rangeOptions');
  if(!options)return;
- options.hidden=!rangeSelectionTools.includes(state.tool);
+ const selecting=rangeSelectionActive(state.tool,state.pending);
+ options.hidden=!selecting;
  const modes=$('selectionModeOptions'),chain=$('chainOptions'),types=$('typeSelectionOptions');
- if(modes)modes.hidden=!selectionModeTools.includes(state.tool);
+ if(modes)modes.hidden=!selecting;
  if($('rangeModeLabel'))$('rangeModeLabel').textContent=['multi','move'].includes(state.tool)?'範囲の選択方法':'選択方法';
  if($('moveRangeOnlyOption'))$('moveRangeOnlyOption').hidden=state.tool!=='move'||$('translationMethod')?.value!=='drag';
  if($('moveRangeOnly'))$('moveRangeOnly').checked=state.moveRangeOnly;
- if(chain)chain.hidden=state.tool!=='chain'&&!(rangeSelectionTools.includes(state.tool)&&state.rangeExpand);
+ if(chain)chain.hidden=state.tool!=='chain'&&!(selecting&&state.rangeExpand);
  if($('rangeExpand')){
   $('rangeExpand').checked=state.tool==='chain'||state.rangeExpand;
   $('rangeExpand').disabled=state.tool==='chain';
  }
- if($('rangeTypesAll'))$('rangeTypesAll').disabled=state.rangeTypes.length===3;
+ if($('rangeTypeOptions'))$('rangeTypeOptions').hidden=state.tool!=='typeSelect';
+ const typesEffective=state.tool==='typeSelect'?state.rangeTypes:['M','V','U'];
+ if($('rangeTypesAll'))$('rangeTypesAll').disabled=typesEffective.length===3;
  for(const b of document.querySelectorAll('[data-range-type]')){
-  const active=state.rangeTypes.includes(b.dataset.rangeType);
+  const active=typesEffective.includes(b.dataset.rangeType);
   b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
  }
  if(types)types.hidden=state.tool!=='typeSelect';
@@ -147,17 +150,20 @@ export function renderRangeOptions(){
 }
 export function renderTransformOptions(){
  const box=$('transformOptions');if(!box)return;
- const active=EDIT_TOOLS.includes(state.tool)&&(state.tool==='move'||!!state.pending?.source);
+ const active=EDIT_TOOLS.includes(state.tool),selecting=editSourceSelecting(state.tool,state.pending);
+ if($('beginEditPlacement')){$('beginEditPlacement').hidden=!selecting;$('beginEditPlacement').disabled=!state.selected.size;}
+ if($('editReselect'))$('editReselect').hidden=!active||state.tool==='move'||selecting;
  box.hidden=!active;
  const translate=active&&['copy','move'].includes(state.tool),rotation=active&&['rotate','rotateMove'].includes(state.tool);
  $('translationOptions').hidden=!translate;
  $('translationCountOptions').hidden=state.tool!=='copy';
  $('translationNumeric').hidden=!translate||$('translationMethod').value!=='numeric';
- if($('numericApply'))$('numericApply').disabled=!state.pending?.source;
- if($('numericPreview'))$('numericPreview').disabled=!state.pending?.source;
+ if($('numericApply'))$('numericApply').disabled=!state.selected.size;
+ if($('numericPreview'))$('numericPreview').disabled=!state.selected.size;
  $('mirrorOptions').hidden=!active||state.tool!=='mirror';
  $('rotateOptions').hidden=!rotation;
  $('rotationCountOptions').hidden=state.tool!=='rotate';
+ if($('rotatePaperCenter'))$('rotatePaperCenter').disabled=!state.selected.size;
 }
 let lastUITool=null;
 export function renderUI(){if(lastUITool!==state.tool){$('settings').scrollTop=0;lastUITool=state.tool;}for(const b of document.querySelectorAll('[data-tool="range"]'))b.hidden=true;renderMultiGuides();renderMultiOptions();renderRangeOptions();renderTransformOptions();for(const b of document.querySelectorAll('[data-tool]')){const active=b.dataset.tool===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-action]'))if(EDIT_TOOLS.includes(b.dataset.action)){const active=b.dataset.action===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-attribute]')){const active=b.dataset.attribute===state.attribute;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}$('activeTool').textContent=labels[state.tool]||state.tool;if($('currentToolStatus'))$('currentToolStatus').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';if(!$('transformOptions'))$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}

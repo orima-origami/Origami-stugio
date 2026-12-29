@@ -1,12 +1,12 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.6.1';
-import {dist,pt} from './geometry.js?v=2.6.1';
-import {$,rangeSelectionTools} from './ui.js?v=2.6.1';
-import * as v from './view.js?v=2.6.1';
-import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.6.1';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.1';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.6.1';
+import {state} from './state.js?v=2.6.2';
+import {dist,pt} from './geometry.js?v=2.6.2';
+import {$,rangeSelectionActive,rangeSelectionTools} from './ui.js?v=2.6.2';
+import * as v from './view.js?v=2.6.2';
+import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.6.2';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.2';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.6.2';
 
 export const PEN_LOCK_MS=8000;
 const TAP_SLOP=4; // CSS pixels, independent of paper zoom
@@ -44,7 +44,7 @@ export function bindInput(){
       input.grab=beginTranslationDrag(start);
       if(input.grab)previewTranslationDrag(input.grab,start);
     }else if(input.kind!=='pan')showPreview(start);
-    input.range=rangeSelectionTools.includes(input.kind)&&(!input.translation||!input.grab);
+    input.range=rangeSelectionActive(input.kind,state.pending)&&(!input.translation||!input.grab);
     return input;
   }
   function track(input,p){if(dist(input.startScreen,p)>=TAP_SLOP)input.travelled=true;}
