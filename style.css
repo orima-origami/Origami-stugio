@@ -43,3 +43,91 @@ main{display:flex;flex:1;min-height:0;position:relative}#tools,#settings{backgro
 
 /* V2.5.12: the shared range is editable until this explicit commit. */
 .canvasApply{position:absolute;top:12px;left:50%;transform:translateX(-50%);min-height:44px;background:#334966;border-color:var(--accent);font-weight:650;}
+
+/* V2.6: frequently used actions are always available; panels keep their
+   familiar left/right arrangement and can be hidden independently. */
+:root{--panel:#242a33;--panel2:#2d3541;--border:#3e4a59;--accent:#80b8ff}
+header{flex-wrap:wrap;gap:6px 12px;min-height:54px;flex-shrink:0}
+.brand{flex:1 1 155px;min-width:0}
+.brand strong{font-size:13px;letter-spacing:.8px}
+.brand span:first-of-type{flex-shrink:0}
+#projectName{min-width:0;font-size:12px}
+.headerActions{max-width:100%;flex-wrap:wrap}
+.headerActions button,.fileMenu summary{min-height:42px;white-space:nowrap}
+#leftToggle,#rightToggle{min-width:42px}
+#quickBar{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;padding:5px 10px;background:#1e242c;border-bottom:1px solid var(--border);flex-shrink:0}
+.quickGroup{display:flex;gap:4px;align-items:center;min-width:0}
+#quickBar button{min-height:40px;white-space:nowrap;padding:5px 10px;font-weight:550}
+.quickFolds button{display:flex;gap:6px;align-items:center}
+.quickFolds i{width:17px;height:3px;border-radius:3px;background:currentColor}
+.quickFolds button.active{background:#344457;box-shadow:inset 0 -2px currentColor}
+.quickView button[aria-pressed=true]{background:#334966;border-color:var(--accent)}
+.quickView button[aria-pressed=false]{color:var(--muted)}
+#focusToggle{margin-left:auto}
+#tools{width:158px;padding:7px 8px}
+#settings{width:232px;padding:10px 11px}
+.category,.sub button{min-height:44px}
+.category[aria-expanded=true]{color:var(--text);border-color:#3e4b5b}
+.category span{transition:transform .12s}
+.category[aria-expanded=true] span{transform:rotate(180deg)}
+.sub button.active{box-shadow:inset 3px 0 var(--accent);padding-left:10px}
+#context h2{font-size:15px;color:var(--text);margin-bottom:8px;overflow-wrap:anywhere}
+.section summary{min-height:36px;line-height:1.5;padding:6px 0}
+.section summary span{margin-left:4px}
+.check{min-height:34px;margin:5px 0}
+.section input[type=number],#inputMode,#transformOptions select{min-height:42px}
+.canvasControls button{min-width:42px;min-height:42px}
+footer{flex-shrink:0;flex-wrap:wrap;gap:4px 9px;padding:6px 10px;min-height:34px}
+#currentToolStatus{white-space:nowrap;color:var(--accent);font-weight:650;padding-right:8px;border-right:1px solid var(--border)}
+#status{min-width:110px}
+#quickSelectionCount{white-space:nowrap;color:var(--green);font-variant-numeric:tabular-nums}
+#lineCount{font-variant-numeric:tabular-nums}
+@media(max-width:900px) and (min-width:601px){
+ #tools{width:128px}
+ #settings{width:202px}
+ .brand strong{font-size:12px}
+}
+@media(max-width:600px){
+ header{padding:5px 7px}
+ .brand{flex:1 1 100%;flex-direction:row;gap:7px;align-items:baseline}
+ .brand span:first-of-type{display:inline}
+ .headerActions{flex:1 1 100%;justify-content:space-between;gap:4px}
+ .headerActions button,.fileMenu summary{min-height:42px;padding:6px 8px}
+ #quickBar{gap:5px 6px;padding:5px 7px}
+ .quickGroup{gap:3px}
+ #quickBar button{min-height:40px;font-size:12px;padding:5px 7px}
+ .quickFolds i{width:12px}
+ #tools{width:min(185px,85vw)}
+ #settings{width:min(265px,85vw)}
+ .sub button{font-size:12px}
+ #workspace{width:100%}
+ #currentToolStatus{font-size:11px}
+ #status{font-size:11px;min-width:140px}
+ .canvasControls{right:8px;bottom:8px}
+}
+@media(max-width:360px){
+ .headerActions{justify-content:flex-start}
+ .quickFolds button{padding:5px 6px}
+ #quickBar{gap:4px}
+}
+@media(prefers-reduced-motion:reduce){.category span{transition:none}}
+/* Keep the workspace height stable even when a long tool hint or selection
+   count changes, including during an active pointer operation. */
+footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid-template-areas:"tool status snap selected total";align-items:center}
+#currentToolStatus{grid-area:tool;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+#status{grid-area:status;min-width:0;line-height:1.35;height:2.7em;overflow-y:auto;display:flex;align-items:safe center;scrollbar-width:thin}
+#snapStatus{grid-area:snap}
+#quickSelectionCount{grid-area:selected}
+#lineCount{grid-area:total}
+@media(max-width:600px){
+ footer{grid-template-columns:minmax(0,1fr) auto auto auto;grid-template-areas:"tool snap selected total" "status status status status";gap:2px 8px}
+ #currentToolStatus{min-width:0;max-width:none}
+ #status{height:2.7em;display:block}
+}
+@media(max-width:480px){
+ #quickBar{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"folds focus" "view view"}
+ .quickFolds{grid-area:folds}
+ .quickView{grid-area:view}
+ .quickView button{flex:1}
+ #focusToggle{grid-area:focus;margin-left:0}
+}
