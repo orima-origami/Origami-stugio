@@ -1,13 +1,13 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.6.3';
-import {dist,pt} from './geometry.js?v=2.6.3';
-import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool} from './ui.js?v=2.6.3';
-import * as v from './view.js?v=2.6.3';
-import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.6.3';
-import {beginPaperDrag,previewPaperDrag,finishPaperDrag} from './paper-tool.js?v=2.6.3';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.3';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.6.3';
+import {state} from './state.js?v=2.6.3.1';
+import {dist,pt} from './geometry.js?v=2.6.3.1';
+import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool} from './ui.js?v=2.6.3.1';
+import * as v from './view.js?v=2.6.3.1';
+import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.6.3.1';
+import {beginPaperDrag,previewPaperDrag,finishPaperDrag} from './paper-tool.js?v=2.6.3.1';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.3.1';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.6.3.1';
 
 export const PEN_LOCK_MS=8000;
 const TAP_SLOP=4; // CSS pixels, independent of paper zoom

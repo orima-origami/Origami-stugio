@@ -1,7 +1,7 @@
-import {getPaper,setPaper,samePaper} from './geometry.js?v=2.6.3';
+import {getPaper,setPaper,samePaper} from './geometry.js?v=2.6.3.1';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 export const state={
- get paper(){return getPaper();},set paper(value){setPaper(value);},gridExtended:false,
+ get paper(){return getPaper();},set paper(value){setPaper(value);},gridExtended:false,allowOutside:true,
  lines:[], selected:new Set(), undo:[], redo:[], tool:'draw', attribute:'M', pending:null, marks:[],
  projectId:null, projectName:'無題', grid:16, showGrid:true, snap:true,
  autoSplit:false, overwriteLines:true, alternateFolds:true, angleParts:3, perpParts:3, showConstructionPoints:true, showVertices:true, snapVertices:true, snapGrid:true, snapLines:true, gridAlways:true, snapTolerance:12, snapTarget:null, inputMode:'auto', lastPenAt:-Infinity, penDown:false,

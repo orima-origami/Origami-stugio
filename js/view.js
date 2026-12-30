@@ -1,11 +1,11 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.3';
-import {state,selectedLines} from './state.js?v=2.6.3';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,gridBounds,gridSegment,paperCenter} from './geometry.js?v=2.6.3';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.3';
-import {$,labels,rangeSelectionActive,editSourceSelecting,isPaperTool} from './ui.js?v=2.6.3';
-import {vertexData} from './snap.js?v=2.6.3';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.3';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.3';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.3.1';
+import {state,selectedLines} from './state.js?v=2.6.3.1';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,gridBounds,gridSegment,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.3.1';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.3.1';
+import {$,labels,rangeSelectionActive,editSourceSelecting,isPaperTool} from './ui.js?v=2.6.3.1';
+import {vertexData} from './snap.js?v=2.6.3.1';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.3.1';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.3.1';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -18,13 +18,13 @@ let lastConstructionLayer=null,lastConstructionKey=null;
 export function renderConstructionPoints(pending=state.pending){
  const group=$('constructionPoints');
  if(!group)return; // During a staged update, old HTML has no new layer.
- const points=state.showConstructionPoints?confirmedPoints(state.tool,pending):[];
+ const points=state.showConstructionPoints?confirmedPoints(state.tool,pending,workPaper(state.allowOutside)):[];
  const key=JSON.stringify([state.zoom,state.tool,points]);
  if(group===lastConstructionLayer&&key===lastConstructionKey)return;
  lastConstructionLayer=group;lastConstructionKey=key;
  group.replaceChildren();
  const z=Math.max(state.zoom,1e-9);
- for(const {point,number,label} of numberedPoints(points,z)){
+ for(const {point,number,label} of numberedPoints(points,z,workPaper(state.allowOutside))){
   const marker=el('g',{'data-confirmed-point':number},group);
   const end=state.tool==='perpMulti'&&number===4;
   const base=state.tool==='perpMulti'&&number<=2;
@@ -110,20 +110,22 @@ export const guide=l=>svgLine(l,preview(),'#8c9197',1.3,'5 4');
 export const highlight=l=>svgLine(l,preview(),'#16b866',3);
 export const ghost=l=>svgLine(l,preview(),colors[l.type],2.4,'5 3');
 export const mark=(p,color)=>dot(p,preview(),color);
-function label(p,text,color,parent){const b=paperBounds(),margin=Math.min(20/state.zoom,(b.x1-b.x0)/2,(b.y1-b.y0)/2),{x,y}=bound(pt(clamp(p.x,b.x0+margin,b.x1-margin),clamp(p.y,b.y0+margin,b.y1-margin)));el('text',{x,y,fill:color,'font-size':12/state.zoom,'font-weight':650,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke',stroke:'#fff','stroke-width':3/state.zoom,'stroke-linejoin':'round'},parent).textContent=text;}
+function label(p,text,color,parent){const area=state.allowOutside?workPaper(true):state.paper,b=paperBounds(area),margin=Math.min(20/state.zoom,(b.x1-b.x0)/2,(b.y1-b.y0)/2),{x,y}=bound(pt(clamp(p.x,b.x0+margin,b.x1-margin),clamp(p.y,b.y0+margin,b.y1-margin)),area);el('text',{x,y,fill:color,'font-size':12/state.zoom,'font-weight':650,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke',stroke:'#fff','stroke-width':3/state.zoom,'stroke-linejoin':'round'},parent).textContent=text;}
 export function lengthLabel(a,b){label(pt((a.x+b.x)/2+10/state.zoom,(a.y+b.y)/2-15/state.zoom),format(dist(a,b)*state.grid/SIZE,4)+' grid','#168b55',preview());}
 export const paperPoints=paper=>paper.map(p=>p.x+','+p.y).join(' ');
-let renderedPaper=null;
+let renderedPaper=null,renderedLines=null;
 export function renderPaper(){
- if(renderedPaper===state.paper)return;
- renderedPaper=state.paper;
+ if(renderedPaper===state.paper&&renderedLines===state.lines)return;
+ const changed=renderedPaper!==state.paper;renderedPaper=state.paper;renderedLines=state.lines;
+ if(changed){
  const points=paperPoints(state.paper);
  $('paper').setAttribute('points',points);
  if($('paperOutline'))$('paperOutline').setAttribute('points',points);
  drawGrid();
+ }
  // Preserve coordinates and zoom through edge/vertex edits. The percent
  // indicator is always relative to fitting the CURRENT sheet bounds.
- const r=$('canvas').getBoundingClientRect(),b=paperBounds();
+ const r=$('canvas').getBoundingClientRect(),b=contentBounds(state.lines);
  if(r.width&&r.height){state.baseZoom=Math.min(r.width/(b.x1-b.x0),r.height/(b.y1-b.y0))*.9;$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';}
 }
 export function drawGrid(){
@@ -223,7 +225,7 @@ export function transform(){ $('scene').setAttribute('transform','translate('+st
 export function local(e){const r=$('canvas').getBoundingClientRect();return pt(e.clientX-r.left,e.clientY-r.top);}
 export const paperPoint=p=>pt((p.x-state.offset.x)/state.zoom,(p.y-state.offset.y)/state.zoom);
 let lastViewport=null;
-export function fit(){const r=$('canvas').getBoundingClientRect();if(!r.width||!r.height)return;lastViewport={width:r.width,height:r.height};const b=paperBounds();state.zoom=Math.min(r.width/(b.x1-b.x0),r.height/(b.y1-b.y0))*.9;state.baseZoom=state.zoom;state.offset=pt(r.width/2-(b.x0+b.x1)/2*state.zoom,r.height/2-(b.y0+b.y1)/2*state.zoom);transform();}
+export function fit(){const r=$('canvas').getBoundingClientRect();if(!r.width||!r.height)return;lastViewport={width:r.width,height:r.height};const b=contentBounds(state.lines);state.zoom=Math.min(r.width/(b.x1-b.x0),r.height/(b.y1-b.y0))*.9;state.baseZoom=state.zoom;state.offset=pt(r.width/2-(b.x0+b.x1)/2*state.zoom,r.height/2-(b.y0+b.y1)/2*state.zoom);transform();}
 // Preserve the relative zoom and paper point at the canvas center on layout
 // changes. Explicit Fit still resets both (including after project load).
 export function resizeCanvas(){
@@ -233,7 +235,7 @@ export function resizeCanvas(){
  if(lastViewport.width===r.width&&lastViewport.height===r.height)return;
  const center=paperPoint(pt(lastViewport.width/2,lastViewport.height/2));
  const factor=state.zoom/state.baseZoom;
- const b=paperBounds();state.baseZoom=Math.min(r.width/(b.x1-b.x0),r.height/(b.y1-b.y0))*.9;
+ const b=contentBounds(state.lines);state.baseZoom=Math.min(r.width/(b.x1-b.x0),r.height/(b.y1-b.y0))*.9;
  state.zoom=state.baseZoom*factor;
  state.offset=pt(r.width/2-center.x*state.zoom,r.height/2-center.y*state.zoom);
  lastViewport={width:r.width,height:r.height};

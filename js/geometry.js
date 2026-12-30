@@ -7,6 +7,18 @@ export const unit=a=>norm(a)>EPS?mul(a,1/norm(a)):null;
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)), lerp=(a,b,t)=>add(a,mul(sub(b,a),t));
 export const MAX_PAPER_COORD=6000, MAX_PAPER_VERTICES=32;
 export const rectPaper=(x0=0,y0=0,x1=SIZE,y1=SIZE)=>[pt(x0,y0),pt(x1,y0),pt(x1,y1),pt(x0,y1)];
+// Work-area coordinates are bounded for predictable precision; paper is independent.
+export const MAX_WORK_COORD=MAX_PAPER_COORD;
+export const workRect=Object.freeze(rectPaper(-MAX_WORK_COORD,-MAX_WORK_COORD,MAX_WORK_COORD,MAX_WORK_COORD).map(Object.freeze));
+export const validWorkPoint=p=>!!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<=MAX_WORK_COORD+EPS&&Math.abs(p.y)<=MAX_WORK_COORD+EPS;
+export const workPaper=(outside=false)=>outside?workRect:activePaper;
+export function contentBounds(lines,paper=activePaper){
+ const b=paperBounds(paper);
+ for(const l of lines)for(const p of [l.a,l.b]){
+  b.x0=Math.min(b.x0,p.x);b.x1=Math.max(b.x1,p.x);b.y0=Math.min(b.y0,p.y);b.y1=Math.max(b.y1,p.y);
+ }
+ return b;
+}
 const defaultPaper=Object.freeze(rectPaper().map(Object.freeze));
 let activePaper=defaultPaper;
 export const getPaper=()=>activePaper;
@@ -63,12 +75,12 @@ export function bound(p,paper=activePaper){
  for(const edge of boundary(paper)){const q=project(p,edge),n=dist(p,q);if(n<d){best=q;d=n;}}
  return best;
 }
-export const line=(a,b,type='M',paper=activePaper)=>({a:bound(a,paper),b:bound(b,paper),type});
+export const line=(a,b,type='M',paper)=>({a:paper?bound(a,paper):pt(a.x,a.y),b:paper?bound(b,paper):pt(b.x,b.y),type});
 // Draft shape validation is atomic: existing creases never move or truncate.
-export function validatePaperChange(raw,lines){
+export function validatePaperChange(raw,lines,{allowOutside=false}={}){
  const paper=normalizePaper(raw);
- if(!paper||signedArea(raw)<=EPS)return {ok:false,reason:'shape'};
- if(lines.some(l=>!inside(l.a,paper)||!inside(l.b,paper)))return {ok:false,reason:'outside'};
+ if(!paper||!Array.isArray(raw)||signedArea(raw)<=EPS)return {ok:false,reason:'shape'};
+ if(!allowOutside&&lines.some(l=>!inside(l.a,paper)||!inside(l.b,paper)))return {ok:false,reason:'outside'};
  return {ok:true,paper};
 }
 export function movePaperVertex(paper,index,p){
@@ -124,11 +136,11 @@ export function clipSegment(l,paper=activePaper){
  return line(lerp(l.a,l.b,range[0]),lerp(l.a,l.b,range[1]),l.type,paper);
 }
 export function bisector(a,b,c){const u=unit(sub(a,b)),v=unit(sub(c,b));if(!u||!v||norm(sub(u,v))<1e-7)return null;const sum=add(u,v);return norm(sum)<1e-7?{origin:b,dir:normal(u),straight:true}:{origin:b,dir:sum,straight:false};}
-export function perpBisector(a,b,type){return clip(lerp(a,b,.5),normal(sub(b,a)),false,type);}
+export function perpBisector(a,b,type,paper=activePaper){return clip(lerp(a,b,.5),normal(sub(b,a)),false,type,paper);}
 export function reflect(p,a,b){const d=sub(b,a),q=dot(d,d);return q<EPS*EPS?p:sub(mul(add(a,mul(d,dot(sub(p,a),d)/q)),2),p);}
 export function rotate(p,c,degrees){const a=degrees*Math.PI/180,d=sub(p,c);return add(c,pt(d.x*Math.cos(a)-d.y*Math.sin(a),d.x*Math.sin(a)+d.y*Math.cos(a)));}
 export function splitParams(l,source,index=-1){const ts=[];const push=p=>{if(p&&lineDist(p,l)<EPS){const t=param(p,l);if(t>0&&t<1)ts.push(t);}};source.forEach((m,i)=>{if(i!==index){push(intersection(l,m));push(m.a);push(m.b);}});return ts;}
-export function segments(l,ts,paper=activePaper){const length=dist(l.a,l.b);if(length<EPS)return [];const sorted=[0,...ts.filter(t=>Number.isFinite(t)&&t>0&&t<1),1].sort((a,b)=>a-b);const keep=[0];for(const t of sorted.slice(1,-1))if((t-keep.at(-1))*length>EPS&&(1-t)*length>EPS)keep.push(t);keep.push(1);return keep.slice(1).map((t,i)=>line(lerp(l.a,l.b,keep[i]),lerp(l.a,l.b,t),l.type,paper));}
-export function splitAll(source,paper=activePaper){const result=[];source.forEach((l,i)=>segments(l,splitParams(l,source,i),paper).forEach(s=>{if(!result.some(m=>m.type===s.type&&sameLine(m,s)))result.push(s);}));return result;}
-export function graph(source,{aux=false,border=false,paper=activePaper}={}){const all=splitAll([...source.filter(l=>aux||l.type!=='U'),...(border?boundary(paper):[])],paper);const points=[],edges=[];const id=p=>{let i=points.findIndex(q=>equal(p,q));if(i<0){i=points.length;points.push(p);}return i;};for(const l of all){const a=id(l.a),b=id(l.b);if(a===b)continue;const e=edges.find(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a));if(e){if(l.type==='B'||e.type==='B'){e.type='B';e.conflict=false;}else if(e.type!==l.type)e.conflict=true;}else edges.push({a,b,type:l.type,conflict:false});}return{points,edges};}
+export function segments(l,ts,paper){const length=dist(l.a,l.b);if(length<EPS)return [];const sorted=[0,...ts.filter(t=>Number.isFinite(t)&&t>0&&t<1),1].sort((a,b)=>a-b);const keep=[0];for(const t of sorted.slice(1,-1))if((t-keep.at(-1))*length>EPS&&(1-t)*length>EPS)keep.push(t);keep.push(1);return keep.slice(1).map((t,i)=>line(lerp(l.a,l.b,keep[i]),lerp(l.a,l.b,t),l.type,paper));}
+export function splitAll(source,paper){const result=[];source.forEach((l,i)=>segments(l,splitParams(l,source,i),paper).forEach(s=>{if(!result.some(m=>m.type===s.type&&sameLine(m,s)))result.push(s);}));return result;}
+export function graph(source,{aux=false,border=false,paper=activePaper}={}){const all=splitAll([...source.filter(l=>aux||l.type!=='U').map(l=>clipSegment(l,paper)).filter(Boolean),...(border?boundary(paper):[])]);const points=[],edges=[];const id=p=>{let i=points.findIndex(q=>equal(p,q));if(i<0){i=points.length;points.push(p);}return i;};for(const l of all){const a=id(l.a),b=id(l.b);if(a===b)continue;const e=edges.find(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a));if(e){if(l.type==='B'||e.type==='B'){e.type='B';e.conflict=false;}else if(e.type!==l.type)e.conflict=true;}else edges.push({a,b,type:l.type,conflict:false});}return{points,edges};}
 export function checkTheorem(source,mode){const g=graph(source);const bad=[],checked=[];for(let i=0;i<g.points.length;i++){const p=g.points[i];if(onBoundary(p))continue;const es=g.edges.filter(e=>e.a===i||e.b===i);if(!es.length)continue;checked.push(p);let valid=false;if(mode==='M'){valid=Math.abs(es.filter(e=>e.type==='M').length-es.filter(e=>e.type==='V').length)===2;}else if(es.length%2===0){const angles=es.map(e=>{const q=sub(g.points[e.a===i?e.b:e.a],p);return Math.atan2(q.y,q.x);}).sort((a,b)=>a-b);let sum=0;for(let j=0;j<angles.length;j+=2)sum+=angles[j+1]-angles[j];valid=Math.abs(sum-Math.PI)<1e-4;}if(!valid)bad.push(p);}return{bad,checked,conflict:g.edges.some(e=>e.conflict)};}

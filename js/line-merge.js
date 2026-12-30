@@ -2,14 +2,14 @@
 // The geometric epsilon is in paper coordinates, not the pointer hit radius.
 // A crossing through a segment's interior counts as a junction even when
 // automatic intersection splitting is disabled.
-import {EPS,inside,dist,sub,dot,lineDist,line} from './geometry.js?v=2.6.3';
+import {EPS,validWorkPoint,dist,sub,dot,lineDist,line} from './geometry.js?v=2.6.3.1';
 
 const sides=['a','b'];
 const opposite=s=>s==='a'?'b':'a';
 const fail=reason=>({ok:false,reason});
 
 export function inspectMergePoint(source,p){
- if(!inside(p))return fail('missing');
+ if(!validWorkPoint(p))return fail('missing');
  const ends=[];
  for(let i=0;i<source.length;i++){
   const l=source[i];

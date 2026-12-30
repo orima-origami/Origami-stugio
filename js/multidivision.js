@@ -1,6 +1,6 @@
 // Pure multi-section geometry: all generated lines have one shared length
 // (angle) or one shared signed interval (perpendicular), within the paper.
-import {EPS,pt,add,sub,mul,dot,cross,unit,normal,lerp,clip,line,clamp,inside,lineDist,bound} from './geometry.js?v=2.6.3';
+import {EPS,pt,add,sub,mul,dot,cross,unit,normal,lerp,clip,line,clamp,inside,lineDist,getPaper} from './geometry.js?v=2.6.3.1';
 
 export const MIN_PARTS=3,MAX_PARTS=128;
 export const isMultiTool=tool=>tool==='angleMulti'||tool==='perpMulti';
@@ -10,12 +10,12 @@ export function foldType(type,alternating,index){
  if(!alternating||index%2===0)return type;
  return type==='M'?'V':type==='V'?'M':type;
 }
-export const at=(guide,t)=>bound(add(guide.origin,mul(guide.dir,t)));
-function guideSet(kind,origins,dirs,ray){
+export const at=(guide,t)=>add(guide.origin,mul(guide.dir,t));
+function guideSet(kind,origins,dirs,ray,paper){
  const guides=[];
  let lo=ray?0:-Infinity,hi=Infinity;
  for(let i=0;i<origins.length;i++){
-  const origin=origins[i],dir=dirs[i],clipped=clip(origin,dir,ray);
+  const origin=origins[i],dir=dirs[i],clipped=clip(origin,dir,ray,'U',paper);
   if(!clipped)return null;
   lo=Math.max(lo,dot(sub(clipped.a,origin),dir));
   hi=Math.min(hi,dot(sub(clipped.b,origin),dir));
@@ -26,8 +26,8 @@ function guideSet(kind,origins,dirs,ray){
  return {kind,lo,hi,guides};
 }
 // For a 180° angle, offer both half-planes if they fit the paper.
-export function angleGuideSets(a,vertex,b,parts){
- if(!inside(a)||!inside(vertex)||!inside(b))return [];
+export function angleGuideSets(a,vertex,b,parts,paper=getPaper()){
+ if(!inside(a,paper)||!inside(vertex,paper)||!inside(b,paper))return [];
  const u=unit(sub(a,vertex)),v=unit(sub(b,vertex));
  if(!u||!v)return [];
  const angle=Math.atan2(cross(u,v),dot(u,v));
@@ -38,14 +38,14 @@ export function angleGuideSets(a,vertex,b,parts){
   const dirs=Array.from({length:n-1},(_,i)=>{
    const t=start+theta*(i+1)/n;return pt(Math.cos(t),Math.sin(t));
   });
-  return guideSet('angle',dirs.map(()=>vertex),dirs,true);
+  return guideSet('angle',dirs.map(()=>vertex),dirs,true,paper);
  }).filter(Boolean);
 }
-export function perpendicularGuideSet(a,b,parts){
- if(!inside(a)||!inside(b))return null;
+export function perpendicularGuideSet(a,b,parts,paper=getPaper()){
+ if(!inside(a,paper)||!inside(b,paper))return null;
  const dir=unit(sub(b,a));if(!dir)return null;
  const n=normalizeParts(parts),origins=Array.from({length:n-1},(_,i)=>lerp(a,b,(i+1)/n));
- return guideSet('perp',origins,origins.map(()=>normal(dir)),false);
+ return guideSet('perp',origins,origins.map(()=>normal(dir)),false,paper);
 }
 // Preserve the signed common interval when a base point is moved. Shift it
 // into the available interval first; shorten only when its length cannot fit.

@@ -1,17 +1,18 @@
 // Interactive multi-section workflow. Accepted base points, common range
 // and transient drag previews are separate from the actual crease pattern.
-import {state} from './state.js?v=2.6.3';
-import {EPS,dist,add,sub} from './geometry.js?v=2.6.3';
-import {snapPoint,snapOnLine} from './snap.js?v=2.6.3';
-import {isMultiTool,partsKey,normalizeParts,angleGuideSets,perpendicularGuideSet,nearestGuide,offsetOnGuide,generateMultiLines,at,fitPerpendicularRange} from './multidivision.js?v=2.6.3';
-import * as v from './view.js?v=2.6.3';
-import {status} from './ui.js?v=2.6.3';
+import {workPaper} from './geometry.js?v=2.6.3.1';
+import {state} from './state.js?v=2.6.3.1';
+import {EPS,dist,add,sub} from './geometry.js?v=2.6.3.1';
+import {snapPoint,snapOnLine} from './snap.js?v=2.6.3.1';
+import {isMultiTool,partsKey,normalizeParts,angleGuideSets,perpendicularGuideSet,nearestGuide,offsetOnGuide,generateMultiLines,at,fitPerpendicularRange} from './multidivision.js?v=2.6.3.1';
+import * as v from './view.js?v=2.6.3.1';
+import {status} from './ui.js?v=2.6.3.1';
 
 const required=tool=>tool==='angleMulti'?3:2;
 const count=tool=>state[partsKey(tool)];
 function build(tool,points,n){
- if(tool==='angleMulti')return angleGuideSets(...points,n);
- const set=perpendicularGuideSet(...points,n);return set?[set]:[];
+ if(tool==='angleMulti')return angleGuideSets(...points,n,workPaper(state.allowOutside));
+ const set=perpendicularGuideSet(...points,n,workPaper(state.allowOutside));return set?[set]:[];
 }
 function readyHint(tool,s){
  if(tool==='perpMulti'&&s.points.length===1)return '等分の基準2点目を指定（1点目はドラッグで調整可能）';
@@ -109,7 +110,7 @@ function current(grab){
 function baseDraft(s,index,p){
  const points=[...s.points];points[index]=p;
  if(points.length===1)return {...s,points};
- const set=perpendicularGuideSet(...points,count('perpMulti'));
+ const set=perpendicularGuideSet(...points,count('perpMulti'),workPaper(state.allowOutside));
  if(!set)return null;
  const [start,end]=fitPerpendicularRange(set,s.multiStart,s.multiEnd);
  let draft={...s,points,multiSets:[set]};

@@ -1,36 +1,37 @@
 // Pure geometric transforms and atomic placement. Never clamp before validating.
-import {SIZE,EPS,pt,add,sub,mul,dist,inside,line,rotate,reflect,sameLine,param,clamp,lerp,gridBounds,gridSegment,lineDist} from './geometry.js?v=2.6.3';
-import {prepareGeometryEdit,prepareOverwrite,samePattern,overlapLength} from './topology.js?v=2.6.3';
+import {SIZE,EPS,pt,add,sub,mul,dist,inside,line,rotate,reflect,sameLine,param,clamp,lerp,gridBounds,gridSegment,lineDist,workPaper} from './geometry.js?v=2.6.3.1';
+import {prepareGeometryEdit,prepareOverwrite,samePattern,overlapLength} from './topology.js?v=2.6.3.1';
 export const EDIT_TOOLS=['copy','move','mirror','rotate','rotateMove'];
 export const MAX_COPIES=36;
 export function gridOffset(x,y,grid){
  if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isInteger(grid)||grid<1)return null;
  return pt(x*SIZE/grid,-y*SIZE/grid);
 }
-export function transformLines(source,{kind,offset,axis,center,angle,count=1}){
+export function transformLines(source,{kind,offset,axis,center,angle,count=1,allowOutside=false}){
  if(!source.length)return {ok:false,reason:'empty',lines:[]};
  if(!EDIT_TOOLS.includes(kind))return {ok:false,reason:'invalid',lines:[]};
  const n=kind==='copy'||kind==='rotate'?count:1;
  if(!Number.isInteger(n)||n<1||n>MAX_COPIES)return {ok:false,reason:'invalid',lines:[]};
  if(n>1&&source.length*n>4000)return {ok:false,reason:'limit',lines:[]};
+ const area=workPaper(allowOutside);
  let convert;
  if(kind==='copy'||kind==='move'){
   if(!offset||!Number.isFinite(offset.x)||!Number.isFinite(offset.y)||dist(offset,pt(0,0))<EPS)return {ok:false,reason:'invalid',lines:[]};
   convert=(p,k)=>add(p,mul(offset,k));
  }else if(kind==='mirror'){
-  if(!axis||!inside(axis.a)||!inside(axis.b)||dist(axis.a,axis.b)<EPS)return {ok:false,reason:'invalid',lines:[]};
+  if(!axis||!inside(axis.a,area)||!inside(axis.b,area)||dist(axis.a,axis.b)<EPS)return {ok:false,reason:'invalid',lines:[]};
   convert=p=>reflect(p,axis.a,axis.b);
  }else{
-  if(!inside(center)||!Number.isFinite(angle)||Math.abs(angle)<EPS||Math.abs(angle)%360<EPS)return {ok:false,reason:'invalid',lines:[]};
+  if(!inside(center,area)||!Number.isFinite(angle)||Math.abs(angle)<EPS||Math.abs(angle)%360<EPS)return {ok:false,reason:'invalid',lines:[]};
   convert=(p,k)=>rotate(p,center,(angle%360)*k);
  }
  const lines=[];
  for(let k=1;k<=n;k++)for(const l of source)lines.push({a:convert(l.a,k),b:convert(l.b,k),type:l.type});
- return lines.some(l=>!inside(l.a)||!inside(l.b))?{ok:false,reason:'outside',lines}:{ok:true,lines};
+ return lines.some(l=>!inside(l.a,area)||!inside(l.b,area))?{ok:false,reason:'outside',lines}:{ok:true,lines};
 }
-export function planPlacement(original,indices,transformed,{move=false,overwrite=false,autoSplit=false}={}){
+export function planPlacement(original,indices,transformed,{move=false,overwrite=false,autoSplit=false,allowOutside=false}={}){
  if(!transformed.length)return {ok:false,reason:'empty'};
- if(transformed.some(l=>!inside(l.a)||!inside(l.b)||dist(l.a,l.b)<EPS))return {ok:false,reason:'outside'};
+ if(transformed.some(l=>!inside(l.a,workPaper(allowOutside))||!inside(l.b,workPaper(allowOutside))||dist(l.a,l.b)<EPS))return {ok:false,reason:'outside'};
  const moved=new Set(indices);
  const base=move?original.filter((_,i)=>!moved.has(i)):[...original];
  const result=[...base],added=[];
@@ -102,9 +103,9 @@ function uncovered(l,covered){
 // Mirror only: overlap is not a placement error. Existing lines win unless
 // overwrite is enabled. Within the mirrored set, earlier source lines win.
 // Never append coincident geometry, even for different attributes.
-export function planMirrorPlacement(original,transformed,{overwrite=false,autoSplit=false}={}){
+export function planMirrorPlacement(original,transformed,{overwrite=false,autoSplit=false,allowOutside=false}={}){
  if(!transformed.length)return {ok:false,reason:'empty'};
- if(transformed.some(l=>!inside(l.a)||!inside(l.b)||dist(l.a,l.b)<EPS))return {ok:false,reason:'outside'};
+ if(transformed.some(l=>!inside(l.a,workPaper(allowOutside))||!inside(l.b,workPaper(allowOutside))||dist(l.a,l.b)<EPS))return {ok:false,reason:'outside'};
  const covered=overwrite?[]:[...original],pieces=[];
  let trimmedCount=0;
  for(const raw of transformed){

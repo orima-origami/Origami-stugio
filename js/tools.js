@@ -1,17 +1,21 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.6.3';
-import * as g from './geometry.js?v=2.6.3';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.3';
-import {isMultiTool} from './multidivision.js?v=2.6.3';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.3';
-import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.3';
-import * as v from './view.js?v=2.6.3';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.3';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.3';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.3';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.6.3';
-const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.6.3';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement,nearestGridAxis} from './edit-transform.js?v=2.6.3';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.6.3.1';
+import * as g from './geometry.js?v=2.6.3.1';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.3.1';
+import {isMultiTool} from './multidivision.js?v=2.6.3.1';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.3.1';
+import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.3.1';
+import * as v from './view.js?v=2.6.3.1';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.3.1';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.3.1';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.3.1';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.6.3.1';
+const workArea=()=>g.workPaper(state.allowOutside);
+const inside=p=>g.inside(p,workArea());
+const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
+const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
+const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate,splitAll}=g;
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.6.3.1';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement,nearestGridAxis} from './edit-transform.js?v=2.6.3.1';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -185,14 +189,14 @@ function getSpec(s,p,axis=null){
  if(kind==='mirror')return {kind,axis:axis||(s.points[0]&&p?{a:s.points[0],b:p}:null)};
  return {kind,center:p,angle:readNumber('rotationAngle'),count:kind==='rotate'?readNumber('rotationCount'):1};
 }
-const editError={empty:'線分を選択してください',invalid:'異なる点・有効な数値を指定してください',limit:'複製する線分が多すぎます（最大4,000本）',outside:'用紙外には配置できません',conflict:'既存または複製する線分と重複するため配置できません',noop:'同じ線分のため変更はありません'};
+const editError={empty:'線分を選択してください',invalid:'異なる点・有効な数値を指定してください',limit:'複製する線分が多すぎます（最大4,000本）',outside:'用紙外または作図可能範囲外には配置できません',conflict:'既存または複製する線分と重複するため配置できません',noop:'同じ線分のため変更はありません'};
 function placement(s,spec,autoSplit=false){
  // Resolve overlaps within a mirrored set in stable document order, not
  // the order in which its source lines happened to be selected.
  const source=spec.kind==='mirror'?s.source.map((l,i)=>({l,index:s.indices[i]})).sort((a,b)=>a.index-b.index).map(x=>x.l):s.source;
- const result=transformLines(source,spec);
+ const result=transformLines(source,{...spec,allowOutside:state.allowOutside});
  if(!result.ok)return {result,plan:result};
- const options={move:isMoving(),overwrite:!!$('editOverwrite')?.checked,autoSplit};
+ const options={move:isMoving(),overwrite:!!$('editOverwrite')?.checked,autoSplit,allowOutside:state.allowOutside};
  const plan=spec.kind==='mirror'?planMirrorPlacement(state.lines,result.lines,options):planPlacement(state.lines,s.indices,result.lines,options);
  return {result,plan};
 }
@@ -467,7 +471,7 @@ function commitClick(raw){const tool=state.tool;if(tool==='pan')return;if(isPape
   const hit=nearestLine(raw);
   applySelection(hit?connectedHits(hit.index):[],'連続線分を');return;
  }
- if(selectedTools.includes(tool)){const hit=nearestLine(raw);if(tool==='select'||(tool==='multi'&&!hit))state.selected.clear();if(hit){if(tool==='multi'&&state.selected.has(hit.index))state.selected.delete(hit.index);else state.selected.add(hit.index);}v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(tool==='delete'){const hit=nearestLine(raw);if(hit){finish(state.lines.filter((_,i)=>i!==hit.index),[],'線分を削除しました');}return;}if(editSourceSelecting(tool,state.pending)){editSourceTap(raw);return;}if(!inside(raw))return;if(isMultiTool(tool)){clickMulti(raw,finishDrawing);return;}if(ops.includes(tool)){operationClick(raw);return;}const s=newPending(),p=getPoint(raw);
+ if(selectedTools.includes(tool)){const hit=nearestLine(raw);if(tool==='select'||(tool==='multi'&&!hit))state.selected.clear();if(hit){if(tool==='multi'&&state.selected.has(hit.index))state.selected.delete(hit.index);else state.selected.add(hit.index);}v.renderSelection();v.renderMeasurements();status(state.selected.size+'本を選択');return;}if(tool==='delete'){const hit=nearestLine(raw);if(hit){finish(state.lines.filter((_,i)=>i!==hit.index),[],'線分を削除しました');}return;}if(editSourceSelecting(tool,state.pending)){editSourceTap(raw);return;}if(!inside(raw)&&!['divide','ratio','split'].includes(tool))return;if(isMultiTool(tool)){clickMulti(raw,finishDrawing);return;}if(ops.includes(tool)){operationClick(raw);return;}const s=newPending(),p=getPoint(raw);
  if(tool==='draw'){if(!s.points.length){s.points.push(p);status('終点を指定');}else addOne(line(s.points[0],p,state.attribute));return;}
  if(tool==='extend'){if(!s.ray){const hit=nearestLine(raw);if(!hit){status('線分を選択してください');return;}const l=hit.line,fromA=dist(raw,l.a)<dist(raw,l.b),origin=fromA?l.a:l.b,other=fromA?l.b:l.a,ray=clip(origin,sub(origin,other),true,l.type);if(!ray){status('この方向には延長できません');return;}Object.assign(s,{ray,index:hit.index,fromA,origin});status('延長先を指定');return;}const q=snapOnLine(raw,s.ray);if(dist(q,s.origin)<EPS){status('延長先を指定してください');return;}const old=state.lines[s.index],l=s.fromA?line(q,old.b,old.type):line(old.a,q,old.type);if(!state.overwriteLines&&state.lines.some((x,i)=>i!==s.index&&sameLine(x,l))){status('同じ位置に線分があります');return;}const next=[...state.lines];next[s.index]=l;finishDrawing(next,[],'指定位置まで延長しました');return;}
  if(tool==='divide'){if(!s.ref){const hit=nearestLine(raw);if(!hit){status('基準線分を選択');return;}Object.assign(s,{ref:hit.line,index:hit.index});status('等分範囲の開始点を指定');return;}const q=snapOnLine(raw,s.ref);if(!s.first){s.first=q;status('等分範囲の終了点を指定');return;}if(dist(s.first,q)<EPS){status('異なる点を指定');return;}divideAt(s,rangeParams(s.ref,s.first,q));return;}
@@ -476,7 +480,7 @@ function commitClick(raw){const tool=state.tool;if(tool==='pan')return;if(isPape
  if(['perpBisector','perpendicular','parallel'].includes(tool)){if(s.guide){const q=snapOnLine(raw,s.guide);if(!s.first){s.first=q;status('作図範囲の終点を指定');return;}addOne(line(s.first,q,state.attribute));return;}if(!s.points.length){s.points.push(p);status(tool==='perpBisector'?'2点目を指定':'基準となる線分を選択');return;}if(tool==='perpBisector'){s.guide=perpBisector(s.points[0],p,state.attribute);if(!s.guide){status('異なる2点を指定');return;}s.points.push(p);}else{const hit=nearestLine(raw,true);if(!hit){status('基準線分を選択してください');return;}s.ref=hit.line;const d=sub(hit.line.b,hit.line.a);s.guide=clip(s.points[0],tool==='perpendicular'?normal(d):d,false,state.attribute);if(!s.guide){status('作図できません');return;}}status('作図範囲の始点を指定');return;}
 }
 function bisectorRay(b,raw){let d=b.dir;if(b.straight&&dot(sub(raw,b.origin),d)<0)d=mul(d,-1);return clip(b.origin,d,true,state.attribute);}
-function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(isPaperTool(tool)){previewPaper(raw);return;}if(!inside(raw)&&tool!=='mergePoint')return;if(tool==='mergePoint'){previewMergePoint(raw);return;}if(isMultiTool(tool)){previewMulti(raw);return;}
+function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(isPaperTool(tool)){previewPaper(raw);return;}if(!inside(raw)&&!['mergePoint','divide','ratio','split','select','multi','typeSelect','chain','delete'].includes(tool))return;if(tool==='mergePoint'){previewMergePoint(raw);return;}if(isMultiTool(tool)){previewMulti(raw);return;}
  if(tool==='typeSelect'||tool==='chain'){
   const hit=nearestLine(raw);
   if(hit)previewSelectionHits(tool==='typeSelect'?attributeIndices(state.lines,hit.line.type):connectedHits(hit.index));
