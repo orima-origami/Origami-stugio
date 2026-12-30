@@ -1,22 +1,22 @@
-import {state,copy,replaceLines,selectedLines,currentGridDomains} from './state.js?v=2.6.9';
-import * as g from './geometry.js?v=2.6.9';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.9';
-import {isMultiTool} from './multidivision.js?v=2.6.9';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.9';
-import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.9';
-import * as v from './view.js?v=2.6.9';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.9';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.9';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.9';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.6.9';
+import {state,copy,replaceLines,selectedLines,currentGridDomains} from './state.js?v=2.6.10';
+import * as g from './geometry.js?v=2.6.10';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.10';
+import {isMultiTool} from './multidivision.js?v=2.6.10';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.10';
+import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.10';
+import * as v from './view.js?v=2.6.10';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.10';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.10';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.10';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.6.10';
 const workArea=()=>g.workPaper(state.allowOutside);
 const inside=p=>g.inside(p,workArea());
 const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
 const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.6.9';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.6.9';
-import {nearestDomainAxis} from './paper-grid.js?v=2.6.9';
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.6.10';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.6.10';
+import {nearestDomainAxis} from './paper-grid.js?v=2.6.10';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -59,6 +59,7 @@ export function cancel(){
 export function setTool(tool){
  // Old cached markup may still refer to the removed standalone tool.
  if(tool==='range')tool='multi';
+ if(tool==='paperSelect')tool='paperMove';
  if(tool!==state.tool){
   state.moveRangeOnly=false;state.rangeMode=defaultRangeMode(tool);
   if(constructionTools.includes(tool)||isPaperTool(tool)||['draw','extend','delete','mergePoint'].includes(tool)){

@@ -1,13 +1,13 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.6.9';
-import {dist,pt} from './geometry.js?v=2.6.9';
-import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool,longPressCopy} from './ui.js?v=2.6.9';
-import * as v from './view.js?v=2.6.9';
-import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.6.9';
-import {beginPaperDrag,previewPaperDrag,finishPaperDrag} from './paper-tool.js?v=2.6.9';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.9';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap,previewLongPressCopy,finishLongPressCopy} from './tools.js?v=2.6.9';
+import {state} from './state.js?v=2.6.10';
+import {dist,pt} from './geometry.js?v=2.6.10';
+import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool,longPressCopy} from './ui.js?v=2.6.10';
+import * as v from './view.js?v=2.6.10';
+import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.6.10';
+import {beginPaperDrag,previewPaperDrag,finishPaperDrag,passivePaperSelection} from './paper-tool.js?v=2.6.10';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.10';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap,previewLongPressCopy,finishLongPressCopy} from './tools.js?v=2.6.10';
 
 export const PEN_LOCK_MS=8000;
 export const COPY_HOLD_MS=400;
@@ -122,6 +122,7 @@ export function bindInput(){
       return;
     }
     const distance=dist(input.startScreen,p);
+    if(!input.travelled&&distance<TAP_SLOP&&selectionCurrent(input)&&passivePaperSelection(input.start)){clearGesturePreview();return;}
     if(input.range&&(input.travelled||distance>=TAP_SLOP)){
       if(rangeCurrent(input)&&distance>=TAP_SLOP)rangeFinish(input.start,v.paperPoint(p));
       else clearGesturePreview();

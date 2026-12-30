@@ -1,13 +1,13 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.9';
-import {state,selectedLines,currentGridDomains} from './state.js?v=2.6.9';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.9';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.9';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool} from './ui.js?v=2.6.9';
-import {vertexData} from './snap.js?v=2.6.9';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.9';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.9';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.6.9';
-import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.6.9';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.10';
+import {state,selectedLines,currentGridDomains} from './state.js?v=2.6.10';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.10';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.10';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.6.10';
+import {vertexData} from './snap.js?v=2.6.10';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.10';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.10';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.6.10';
+import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.6.10';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -151,7 +151,16 @@ export function previewPaperGrid(paper,regions,parent=preview()){
   drawGridPath(gridDomainsFor([paper],[regions],state.gridExtended),parent,{stroke:'#7c3aed','stroke-width':1,'stroke-opacity':.6,'stroke-dasharray':'3 3','data-paper-grid-preview':'true'});
 }
 let optionsPaper=null,optionsGrid=null,optionsTool=null;
+export function renderPaperChooser(){
+ const select=$('paperChooser');if(!select)return;
+ if(select.children.length!==state.papers.length){
+  select.replaceChildren();
+  state.papers.forEach((_,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent='用紙 '+(i+1)+' / '+state.papers.length;select.appendChild(option);});
+ }
+ select.value=String(state.activePaperIndex);
+}
 export function renderPaperOptions(force=false){
+ renderPaperChooser();
  const box=$('paperOptions');if(!box)return;
  const active=isPaperTool(state.tool);box.hidden=!active;
  if(!active){optionsTool=null;return;}
@@ -178,7 +187,7 @@ export function renderPaperOptions(force=false){
   $('paperScaleEdgeInfo').textContent=a?(c?'基準辺 '+length(a)+' ／ 変換前 '+length(c)+' ／ 倍率 '+format(factor*100,6)+'%':'基準辺 '+length(a)+'。拡大縮小する別の用紙の辺をタップ。'):'長さの基準にする用紙の辺をタップ。';
   $('paperTransformApply').disabled=edges&&!c;$('paperTransformPreview').disabled=edges&&!c;
  }
- if($('resetPaper'))$('resetPaper').hidden=['paperSelect','paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin'].includes(state.tool);
+ if($('resetPaper'))$('resetPaper').hidden=['paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin'].includes(state.tool);
  $('paperDimensions').textContent='外接寸法：'+format((b.x1-b.x0)*k,4)+' × '+format((b.y1-b.y0)*k,4)+' grid ／ 頂点 '+state.paper.length;
  if(force||optionsPaper!==state.paper||optionsGrid!==state.grid||optionsTool!==state.tool){
   optionsPaper=state.paper;optionsGrid=state.grid;optionsTool=state.tool;
@@ -205,10 +214,12 @@ export function renderPaperHandles(){
  renderPaperPlan();
  const group=$('paperHandles');if(!group)return;
  group.replaceChildren();
- if(!isPaperTool(state.tool))return;
- if(state.papers.length>1||['paperSelect','paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin'].includes(state.tool)){
+ const active=isPaperTool(state.tool);
+ if(!active&&!paperListOpen())return;
+ if(state.papers.length>1||['paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin'].includes(state.tool)){
   el('polygon',{points:paperPoints(state.paper),fill:'none',stroke:'#7c3aed','stroke-width':2,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},group);
  }
+ if(!active)return;
  if(state.tool==='paperJoin'&&state.pending?.joinTarget){
   const t=state.pending.joinTarget,p=state.papers[t.piece];if(p)svgLine({a:p[t.edge],b:p[(t.edge+1)%p.length]},group,'#16a34a',4);
  }
@@ -217,7 +228,7 @@ export function renderPaperHandles(){
   if(a)svgLine(a,group,'#16a34a',4);
   if(b)svgLine(b,group,'#7c3aed',4);
  }
- if(['paperRect','paperSelect','paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin'].includes(state.tool))return;
+ if(['paperRect','paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin'].includes(state.tool))return;
  const z=Math.max(state.zoom,1e-9);
  for(let i=0;i<state.paper.length;i++){
   const p=state.paper[i],q=state.paper[(i+1)%state.paper.length];
