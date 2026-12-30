@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.7.0"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.7.1"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.7.0</span><span id="projectName">無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.7.1</span><span id="projectName">無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示" aria-controls="tools" aria-expanded="true" title="ツールパネル">☰</button>
   <button id="singleSelect" data-tool="select" aria-pressed="false" title="線分を1本選択">単一選択</button>
   <details class="fileMenu"><summary>ファイル ▾</summary><div class="menu" id="fileMenu">
    <button data-action="newProject">新規作成</button><button data-action="saveProject">作品保存</button><button data-action="loadProject">作品一覧</button>
-   <hr><button data-action="importCrease">CP・FOLD読み込み</button><button data-action="cp">CP出力</button><button data-action="fold">FOLD出力</button><button data-action="svg">SVG出力</button>
+   <hr><button data-action="importCrease">CP・FOLD読み込み</button><button data-action="cp">CP出力</button><button data-action="fold">FOLD出力</button><button data-action="svg">SVG出力</button><button data-action="png">PNG画像出力</button>
    <hr><button data-action="backup">一括バックアップ</button><button data-action="restore">バックアップ復元</button>
   </div></details>
   <button data-action="undo" title="元に戻す" aria-label="元に戻す">↶</button><button data-action="redo" title="やり直す" aria-label="やり直す">↷</button>
@@ -147,12 +147,48 @@
   <div id="result" aria-live="polite"></div>
  </aside>
 </main>
-<footer><span id="currentToolStatus">2点間の線分</span><span id="status" role="status">起動中…</span><span id="snapStatus" aria-hidden="true"></span><span id="quickSelectionCount" hidden>選択 0本</span><span id="lineCount">0本</span></footer>
+<footer><span id="currentToolStatus">2点間の線分</span><span id="status" role="status">起動中…</span><span id="snapStatus" aria-hidden="true"></span><span id="quickSelectionCount" hidden>選択 0本</span><span id="saveStatus" role="status" data-save-state="pending" title="端末内のブラウザーに自動保存">自動保存待機</span><span id="lineCount">0本</span></footer>
 <input id="exchangeFileInput" type="file" accept=".cp,.fold,.json,text/plain,application/json" hidden>
 <input id="backupFileInput" type="file" accept=".json,application/json" hidden>
 <dialog id="projectDialog"></dialog><dialog id="backupDialog"></dialog>
+<dialog id="importDialog" class="fileDialog" aria-labelledby="importHeading">
+ <h2 id="importHeading">展開図の読み込み</h2>
+ <div id="importFilename" class="fileName"></div>
+ <div class="fileDialogLayout">
+  <div><div class="filePreview" id="importPreview" aria-label="展開図の読み込みプレビュー"></div><p id="importSummary" class="fileSummary" aria-live="polite"></p></div>
+  <div class="fileFields">
+   <label for="importName">作品名</label><input id="importName" type="text" maxlength="100">
+   <label for="importScaleMode">座標・縮尺</label><select id="importScaleMode"><option value="fit">基準範囲に収める（従来）</option><option value="native">形式の元座標基準を使う</option><option value="custom">長辺の大きさを指定</option></select>
+   <div id="importCustomFields" hidden><label for="importSize">長辺の大きさ（基準用紙に対する%）</label><input id="importSize" type="number" min="10" max="1000" step="1" value="100"></div>
+   <p class="fileHint" id="importScaleHint"></p>
+   <p class="fileNotice" id="importWarnings" aria-live="polite"></p>
+   <p class="fileHint">読み込みを確定するまで、現在の作品は変更されません。編集中の作品は必要に応じて作品一覧に退避します。</p>
+  </div>
+ </div>
+ <div class="dialogActions"><button id="importCancel">キャンセル</button><button id="importApply" class="primary" disabled>読み込む</button></div>
+</dialog>
+<dialog id="exportDialog" class="fileDialog" aria-labelledby="exportHeading">
+ <h2 id="exportHeading">展開図の出力</h2>
+ <div class="fileDialogLayout">
+  <div><div class="filePreview" id="exportPreview" aria-label="展開図の出力プレビュー"></div><p id="exportSummary" class="fileSummary" aria-live="polite"></p></div>
+  <div class="fileFields">
+   <label for="exportTitle">ファイル名（拡張子を除く）</label><input id="exportTitle" type="text" maxlength="100">
+   <label for="exportScope">出力対象</label><select id="exportScope"><option value="all">全用紙</option><option value="selected">選択用紙のみ</option></select>
+   <label class="check"><input id="exportAux" type="checkbox" checked>補助線を含める</label>
+   <div id="exportImageFields" hidden>
+    <label class="check"><input id="exportOutside" type="checkbox" checked>用紙外の設計線を含める</label>
+    <label class="check"><input id="exportGrid" type="checkbox">グリッドを含める</label>
+    <label for="exportBackground">背景</label><select id="exportBackground"><option value="paper">用紙は白・外側は透明</option><option value="white">全体を白</option><option value="transparent">全体を透明</option></select>
+    <label for="exportLineWidth">線幅（基準600px換算）</label><input id="exportLineWidth" type="number" min="0.5" max="8" step="0.1" value="1.7">
+    <label for="exportResolution">長辺の画像サイズ（px）</label><select id="exportResolution"><option value="600">600</option><option value="1200" selected>1200</option><option value="2400">2400</option><option value="4096">4096</option></select>
+   </div>
+   <p class="fileNotice" id="exportWarnings" aria-live="polite"></p>
+  </div>
+ </div>
+ <div class="dialogActions"><button id="exportCancel">キャンセル</button><button id="exportApply" class="primary" disabled>ファイル出力</button></div>
+</dialog>
 <script type="module">
-import('./js/main.js?v=2.7.0').catch(error => {
+import('./js/main.js?v=2.7.1').catch(error => {
   console.error('Origami Studio startup:', error);
   document.getElementById('status').textContent = '起動エラー：' + (error?.message || String(error));
 });
