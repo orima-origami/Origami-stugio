@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.6.4"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.6.5"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.6.4</span><span id="projectName">無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.6.5</span><span id="projectName">無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示" aria-controls="tools" aria-expanded="true" title="ツールパネル">☰</button>
   <button id="singleSelect" data-tool="select" aria-pressed="false" title="線分を1本選択">単一選択</button>
@@ -78,6 +78,10 @@
   <div class="rangeCaption" id="selectTypeLabel">用紙全体から属性を選択</div>
   <div class="attributeButtons" role="group" aria-labelledby="selectTypeLabel"><button data-select-type="M" class="mountain"><i></i>山折りを選択</button><button data-select-type="V" class="valley"><i></i>谷折りを選択</button><button data-select-type="U" class="aux"><i></i>補助線を選択</button></div>
   </div><div id="divisionOptions" hidden><label for="divideCount">等分数</label><input id="divideCount" type="number" value="3" min="2" max="128"></div><div id="multiDivisionOptions" hidden><label for="multiDivideCount">等分数（3〜128）</label><input id="multiDivideCount" type="number" value="3" min="3" max="128" step="1"><label class="check"><input id="alternateFolds" type="checkbox" checked>山谷交互</label></div><div id="ratioOptions" hidden><label>内分比（タップ側から）</label><div class="ratio"><input id="ratioA" type="number" value="1" min=".001" step="any"><span>:</span><input id="ratioB" type="number" value="1" min=".001" step="any"></div></div><div id="transformOptions" hidden>
+  <div id="copyPlacementOptions" hidden>
+   <label for="copyPlacementMethod">配置操作</label><select id="copyPlacementMethod"><option value="hold" selected>長押しでプレビュー・離して確定</option><option value="tap">タップで配置（従来）</option></select>
+   <p id="copyHoldNote" class="inputNote">線分を選択してから、基準を約0.4秒長押し。離すと配置します。</p>
+  </div>
   <button id="beginEditPlacement" hidden>選択した線分で配置を開始</button>
   <button id="editReselect" hidden>対象線分を選び直す</button>
   <div id="translationOptions" hidden>
@@ -134,7 +138,7 @@
 <input id="backupFileInput" type="file" accept=".json,application/json" hidden>
 <dialog id="projectDialog"></dialog><dialog id="backupDialog"></dialog>
 <script type="module">
-import('./js/main.js?v=2.6.4').catch(error => {
+import('./js/main.js?v=2.6.5').catch(error => {
   console.error('Origami Studio startup:', error);
   document.getElementById('status').textContent = '起動エラー：' + (error?.message || String(error));
 });

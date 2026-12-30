@@ -136,3 +136,6 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid
 .paperCoordinates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
 #paperOptions button{width:100%;margin-bottom:5px}
 #paperDimensions{font-variant-numeric:tabular-nums;color:var(--text)}
+
+/* Long-press crease operations stay inside the canvas. */
+#canvas{-webkit-touch-callout:none}
