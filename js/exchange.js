@@ -1,21 +1,33 @@
 // Interchange formats, independent of UI/storage. Screen coordinates: y down.
 // ORIPA CP: https://www.mitani.cs.tsukuba.ac.jp/ja/oripa/index.html
 // FOLD 1.2: https://edemaine.github.io/fold/doc/spec.html
-import {SIZE,EPS,MAX_PAPERS,pt,dist,sub,cross,dot,norm,normalizePapers,rectPaper,graph,inside,asPapers,boundary,lineDist,sameLine,segments,param} from './geometry.js?v=2.7.0';
-import {overlapLength} from './topology.js?v=2.7.0';
+import {SIZE,EPS,MAX_PAPERS,pt,dist,sub,cross,dot,norm,validWorkPoint,normalizePapers,rectPaper,graph,inside,asPapers,boundary,lineDist,sameLine,segments,param} from './geometry.js?v=2.7.1';
+import {overlapLength} from './topology.js?v=2.7.1';
 export const MAX_EXCHANGE_BYTES=10*1024*1024;
 export const MAX_EXCHANGE_EDGES=8000;
 const CP_TYPES=['U','B','M','V'];
-const CP_CODES={B:1,M:2,V:3};
+const CP_CODES={B:1,M:2,V:3,U:0};
 const err=message=>{throw Error(message);};
 const box=points=>points.reduce((b,p)=>({x0:Math.min(b.x0,p.x),y0:Math.min(b.y0,p.y),x1:Math.max(b.x1,p.x),y1:Math.max(b.y1,p.y)}),{x0:Infinity,y0:Infinity,x1:-Infinity,y1:-Infinity});
 const numeric=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
-function fitPoints(points){
+// Native coordinates use the same conventional transforms as the writers.
+// Arbitrary external units may exceed the app range; fit/custom are alternatives.
+function fitPoints(points,format,options={}){
  if(!points.length)err('座標がありません');
- // Reject non-finite ranges before scaling.
  const b=box(points),w=b.x1-b.x0,h=b.y1-b.y0,k=Math.max(w,h);
  if(!Number.isFinite(k)||k<=0)err('座標範囲が不正です');
- return points.map(p=>pt((p.x-b.x0)/k*SIZE+(1-w/k)*SIZE/2,(p.y-b.y0)/k*SIZE+(1-h/k)*SIZE/2));
+ const mode=options.mode??'fit';
+ let result;
+ if(mode==='native'){
+  const scale=format==='CP'?SIZE/400:SIZE,ox=format==='CP'?SIZE/2:0,oy=format==='CP'?SIZE/2:SIZE;
+  result=points.map(p=>pt(p.x*scale+ox,p.y*scale+oy));
+ }else{
+  const size=mode==='custom'?options.size:SIZE;
+  if(!['fit','custom'].includes(mode)||!Number.isFinite(size)||size<60||size>6000)err('縮尺指定は10〜1000%の範囲です');
+  result=points.map(p=>pt((p.x-b.x0)/k*size+(SIZE-w/k*size)/2,(p.y-b.y0)/k*size+(SIZE-h/k*size)/2));
+ }
+ if(result.some(p=>!validWorkPoint(p)||Math.abs(p.x)>6000||Math.abs(p.y)>6000))err('座標が作業範囲を超えています。基準範囲に収めるか縮尺を小さくしてください');
+ return result;
 }
 function pointID(points,p){
  let i=points.findIndex(q=>dist(p,q)<=EPS);
@@ -64,7 +76,7 @@ function outlines(points,edges){
 }
 function inferredPaper(points){
  const b=box(points),w=b.x1-b.x0,h=b.y1-b.y0;
- if(w<=EPS||h<=EPS)return [rectPaper()];
+ if(w<=EPS||h<=EPS){const span=Math.max(w,h),x=b.x0+w/2,y=b.y0+h/2;return [rectPaper(x-span/2,y-span/2,x+span/2,y+span/2)];}
  return [rectPaper(b.x0,b.y0,b.x1,b.y1)];
 }
 // Exact duplicate lines are removed; same-type overlapping segments are
@@ -94,13 +106,14 @@ function tidyLines(lines,warnings){
 }
 function finish(points,edges,warnings,format){
  const border=edges.filter(e=>e.type==='B');
- const papers=border.length?outlines(points,border):inferredPaper(edges.flatMap(e=>e.ids.map(i=>points[i])));
+ const papers=border.length?outlines(points,border):normalizePapers(inferredPaper(edges.flatMap(e=>e.ids.map(i=>points[i]))));
+ if(!papers)err('推定した用紙が作業範囲を超えるか小さすぎます。縮尺を調整してください');
  if(!border.length)warnings.add('輪郭がないため、座標範囲から用紙を作成しました');
  const lines=tidyLines(edges.filter(e=>e.type!=='B').map(e=>({a:points[e.ids[0]],b:points[e.ids[1]],type:e.type})),warnings);
  if(lines.some(l=>!papers.some(p=>inside(l.a,p)&&inside(l.b,p))))warnings.add('用紙外または用紙をまたぐ線分も保持しました');
  return {format,papers,lines,warnings:[...warnings]};
 }
-export function readCP(source){
+export function readCP(source,options={}){
  const rows=source.replace(/^\uFEFF/,'').split(/\r?\n|\r/),raw=[],types=[],warnings=new Set();
  for(let i=0;i<rows.length;i++){
   const row=rows[i].replace(/(?:#|\/\/).*$/,'').trim();if(!row)continue;
@@ -111,7 +124,7 @@ export function readCP(source){
   raw.push(pt(x,y),pt(u,v));types.push(CP_TYPES[type]);
   if(types.length>MAX_EXCHANGE_EDGES)err('線分数が上限（8000本）を超えています');
  }
- const scaled=fitPoints(raw),points=[],edges=[];
+ const scaled=fitPoints(raw,'CP',options),points=[],edges=[];
  for(let i=0;i<types.length;i++){
   const a=pointID(points,scaled[i*2]),b=pointID(points,scaled[i*2+1]);
   if(a===b)err('長さがゼロまたは短すぎる線分があります');
@@ -138,7 +151,7 @@ function creaseFrame(root,warnings){
  if(frames.length>1)warnings.add('複数フレームのうち展開図フレーム1件を読み込みました');
  return resolved(index);
 }
-export function readFOLD(source){
+export function readFOLD(source,options={}){
  let root;try{root=JSON.parse(source.replace(/^\uFEFF/,''));}catch{err('FOLDのJSONを解析できません');}
  const warnings=new Set(),f=creaseFrame(root,warnings);
  if(hasClass(f,'foldedForm')&&!hasClass(f,'creasePattern'))err('折りたたみ済みのモデルは未対応です');
@@ -155,7 +168,7 @@ export function readFOLD(source){
   if(!Array.isArray(pair)||pair.length!==2||pair.some(id=>!Number.isInteger(id)||id<0||id>=raw.length))err('FOLDの辺の頂点番号が不正です');
   pair.forEach(id=>used.add(id));
  }
- const points=[],usedIds=[...used],scaled=fitPoints(usedIds.map(i=>raw[i]));
+ const points=[],usedIds=[...used],scaled=fitPoints(usedIds.map(i=>raw[i]),'FOLD',options);
  usedIds.forEach((id,i)=>points[id]=scaled[i]);
  const assigns=f.edges_assignment,angles=f.edges_foldAngle??f.edges_foldAngles,ef=f.edges_faces;
  for(const a of [assigns,angles])if(a!==undefined&&(!Array.isArray(a)||a.length!==indices.length))err('FOLDの辺属性の個数が不正です');
@@ -187,11 +200,11 @@ export function readFOLD(source){
  });
  return finish(points,edges,warnings,'FOLD');
 }
-export function readExchange(source,filename=''){
+export function readExchange(source,filename='',options={}){
  if(typeof source!=='string'||source.length>MAX_EXCHANGE_BYTES)err('展開図ファイルが10MBを超えています');
  const ext=filename.toLowerCase().split('.').pop(),body=source.replace(/^\uFEFF/,'').trimStart();
- if(ext==='fold'||ext==='json'||body.startsWith('{'))return readFOLD(source);
- return readCP(source);
+ if(ext==='fold'||ext==='json'||body.startsWith('{'))return readFOLD(source,options);
+ return readCP(source,options);
 }
 // Both exports use the existing, clipped and intersection-split paper graph.
 function exportGraph(lines,papers,aux){
@@ -201,18 +214,22 @@ function exportGraph(lines,papers,aux){
  outlines(g.points,g.edges.filter(e=>e.type==='B').map(e=>({ids:[e.a,e.b]})));
  return g;
 }
-export function makeFOLD(lines,papers){
- const g=exportGraph(lines,papers,true);
- return {file_spec:1.2,file_creator:'Origami Studio V2.7.0',file_classes:['singleModel'],frame_classes:['creasePattern'],vertices_coords:g.points.map(p=>[p.x/SIZE,1-p.y/SIZE]),edges_vertices:g.edges.map(e=>[e.a,e.b]),edges_assignment:g.edges.map(e=>e.type==='U'?'F':e.type),edges_foldAngle:g.edges.map(e=>e.type==='M'?-180:e.type==='V'?180:0)};
+export function makeFOLD(lines,papers,{aux=true}={}){
+ const g=exportGraph(lines,papers,aux);
+ return {file_spec:1.2,file_creator:'Origami Studio V2.7.1',file_classes:['singleModel'],frame_classes:['creasePattern'],vertices_coords:g.points.map(p=>[p.x/SIZE,1-p.y/SIZE]),edges_vertices:g.edges.map(e=>[e.a,e.b]),edges_assignment:g.edges.map(e=>e.type==='U'?'F':e.type),edges_foldAngle:g.edges.map(e=>e.type==='M'?-180:e.type==='V'?180:0)};
 }
-export function makeCP(lines,papers){
+export function validateCPBoundary(papers){
  // CP has no vertex indices with which to distinguish touching sheets.
  const sheets=asPapers(papers);
  for(let i=0;i<sheets.length;i++)for(let j=0;j<i;j++){
   const a=boundary(sheets[i]),b=boundary(sheets[j]);
   if(a.some(l=>b.some(m=>lineDist(l.a,m)<=EPS||lineDist(m.a,l)<=EPS)))err('接触する複数用紙はCPで区別できません。FOLDを使用してください');
  }
- const g=exportGraph(lines,papers,false),b=box(g.points),k=400/Math.max(b.x1-b.x0,b.y1-b.y0);
+ return true;
+}
+export function makeCP(lines,papers,{aux=false}={}){
+ validateCPBoundary(papers);
+ const g=exportGraph(lines,papers,aux),b=box(g.points),k=400/Math.max(b.x1-b.x0,b.y1-b.y0);
  const number=n=>String(Number(n.toFixed(9)));
  const pair=p=>number((p.x-b.x0)*k-(b.x1-b.x0)*k/2)+' '+number((p.y-b.y0)*k-(b.y1-b.y0)*k/2);
  return [...g.edges].sort((a,b)=>(b.type==='B')-(a.type==='B')).map(e=>CP_CODES[e.type]+' '+pair(g.points[e.a])+' '+pair(g.points[e.b])).join('\n')+'\n';
