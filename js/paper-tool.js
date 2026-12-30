@@ -1,14 +1,14 @@
 // Paper outline editing; a gesture previews a candidate, never edits the
 // document until release. Existing crease coordinates are immutable here.
-import {state,replacePaper,replaceDocument,choosePaper} from './state.js?v=2.6.6';
-import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,normalizePapers,clip} from './geometry.js?v=2.6.6';
-import {$,status,hints,isPaperTool} from './ui.js?v=2.6.6';
-import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.6.6';
-import * as v from './view.js?v=2.6.6';
-import {splitPiece,movePiece,joinPieces} from './paper-ops.js?v=2.6.6';
+import {state,replacePaper,replaceDocument,choosePaper} from './state.js?v=2.6.7';
+import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,normalizePapers,clip} from './geometry.js?v=2.6.7';
+import {$,status,hints,isPaperTool} from './ui.js?v=2.6.7';
+import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.6.7';
+import * as v from './view.js?v=2.6.7';
+import {splitPiece,movePiece,copyPiece,joinPieces} from './paper-ops.js?v=2.6.7';
 
-import {defaultFrame,roundInFrame,normalizePaperGrids,restrictGrids} from './paper-grid.js?v=2.6.6';
-const reasons={gridLimit:'グリッド領域が複雑すぎるため変更できません（最大64領域）',shape:'凸多角形になるように変更してください（頂点3〜32個、座標は基準用紙の10倍以内）',outside:'折り線が用紙外に出るため変更できません',overlap:'別の用紙と重なるか、外周が不正です',cut:'用紙を2つに分ける直線を指定してください',limit:'用紙は最大16枚、作業座標は基準用紙の10倍以内です',join:'別の用紙の辺を指定してください',length:'同じ長さの辺を指定してください',concave:'接続結果が凸多角形にならないため接続できません',conflict:'移動先に異なる属性の重複線があります',noop:'変更はありません'};
+import {defaultFrame,roundInFrame,normalizePaperGrids,restrictGrids} from './paper-grid.js?v=2.6.7';
+const reasons={gridLimit:'グリッド領域が複雑すぎるため変更できません（最大64領域）',shape:'凸多角形になるように変更してください（頂点3〜32個、座標は基準用紙の10倍以内）',outside:'折り線が用紙外に出るため変更できません',overlap:'別の用紙と重なるか、外周が不正です',cut:'用紙を2つに分ける直線を指定してください',limit:'用紙は最大16枚、作業座標は基準用紙の10倍以内です',join:'別の用紙の辺を指定してください',length:'同じ長さの辺を指定してください',concave:'接続結果が凸多角形にならないため接続できません',conflict:'配置先に異なる属性の重複線があります',noop:'変更はありません'};
 const radius=()=>16/Math.max(state.zoom,1e-9);
 const vertexAt=(raw,paper=state.paper)=>{
  let i=-1,best=radius();
@@ -62,7 +62,7 @@ function commitPieces(result,message){
 }
 export function beginPaperDrag(raw){
  const kind=state.tool,paper=state.paper;
- if(kind==='paperMove'){
+ if(['paperMove','paperCopy'].includes(kind)){
   const piece=paperAt(raw);if(piece<0)return null;
   const source=state.papers[piece],anchor=source.reduce((a,b)=>dist(a,raw)<dist(b,raw)?a:b);
   return {paper,kind,raw,piece,source,anchor};
@@ -71,19 +71,60 @@ export function beginPaperDrag(raw){
  const index=kind==='paperVertex'?vertexAt(raw):edgeAt(raw);
  return index>=0?{paper,index,kind,raw}:null;
 }
+const copying=kind=>kind==='paperCopy';
 function moveCandidate(drag,raw){
- let offset=sub(raw,drag.raw),snap=null;
+ let offset=sub(raw,drag.raw),snap=null,anchor=drag.anchor;
+ const isCopy=copying(drag.kind);
  if(state.snap){
-  const aim=add(drag.anchor,offset),targets=[];
-  if(state.snapVertices)for(let i=0;i<state.papers.length;i++)if(i!==drag.piece)for(const p of state.papers[i])targets.push({p,kind:'corner'});
-  if(state.snapVertices)for(const v of creaseVertices())if(!inside(v.p,drag.source))targets.push(v);
-  if(state.snapLines)for(const l of state.lines){
-   const p=project(aim,l);if(!inside(p,drag.source))targets.push({p,kind:'line'});
+  const targets=[],lines=[];
+  for(let i=0;i<state.papers.length;i++){
+   if(!isCopy&&i===drag.piece)continue;
+   const paper=state.papers[i];
+   if(state.snapVertices)for(const p of paper)targets.push({p,kind:'corner'});
+   if(state.snapLines)paper.forEach((a,j)=>lines.push({a,b:paper[(j+1)%paper.length]}));
   }
-  snap=targets.filter(t=>dist(t.p,aim)<=snapRadius()).sort((a,b)=>dist(a.p,aim)-dist(b.p,aim))[0]||null;
-  offset=sub(snap?.p||paperSnap(aim,true),drag.anchor);
+  if(state.snapVertices)for(const v of creaseVertices())if(isCopy||!inside(v.p,drag.source))targets.push(v);
+  const tolerance=snapRadius();
+  // Every corner is eligible for an exact match, not merely the corner
+  // nearest the finger. Apply a single translation to the whole sheet.
+  let point=null,projection=null;
+  const consider=(source,target)=>{
+   const error=dist(add(source,offset),target.p);
+   if(error>tolerance)return;
+   const candidate={...target,source,error};
+   if(target.kind==='line'){
+    if(!projection||error<projection.error-EPS)projection=candidate;
+   }else if(!point||error<point.error-EPS)point=candidate;
+  };
+  for(const source of drag.source){
+   const aim=add(source,offset);
+   for(const t of targets)consider(source,t);
+   for(const l of lines)consider(source,{p:project(aim,l),kind:'line'});
+   if(state.snapLines)for(const l of state.lines){
+    const p=project(aim,l);
+    if(isCopy||!inside(p,drag.source))consider(source,{p,kind:'line'});
+   }
+  }
+  snap=point&&(!projection||point.error<=Math.min(tolerance,5/state.zoom)||point.error<=projection.error+EPS)?point:projection;
+  if(snap){anchor=snap.source;offset=sub(snap.p,anchor);}
+  else if(state.snapGrid){
+   const aim=add(anchor,offset);
+   if($('paperPlacementSnap')?.value==='vertex'){
+    const p=paperSnap(aim,true);
+    const q=roundInFrame(aim,defaultFrame(),state.grid);
+    if(dist(p,q)<=EPS){offset=sub(p,anchor);snap={p,kind:'grid'};}
+   }else{
+    // Quantize displacement, not the absolute corner location. An
+    // off-grid cut or freely moved sheet therefore does not jump.
+    const set=state.paperGrids[drag.piece],angle=state.gridMode==='paper'?(set[0]?.angle||0):0;
+    const q=roundInFrame(offset,{origin:pt(0,0),angle},state.grid);
+    if(state.gridAlways||dist(offset,q)<=tolerance){offset=q;snap={p:add(anchor,q),kind:'grid-step'};}
+   }
+  }
  }
- return {offset,snap,outline:drag.source.map(p=>add(p,offset)),result:movePiece(state.papers,state.lines,drag.piece,offset,{autoSplit:state.autoSplit,grids:state.paperGrids})};
+ const op=isCopy?copyPiece:movePiece;
+ const result=op(state.papers,state.lines,drag.piece,offset,{autoSplit:state.autoSplit,grids:state.paperGrids});
+ return {offset,snap,anchor:add(anchor,offset),outline:drag.source.map(p=>add(p,offset)),result};
 }
 // Use only real current crease geometry (no deleted lines or self-attraction
 // from the outline being edited). Grid snapping remains the fallback.
@@ -149,13 +190,15 @@ function dragCandidate(drag,raw){
 }
 export function previewPaperDrag(drag,raw){
  if(!drag||drag.paper!==state.paper||drag.kind!==state.tool)return;
- if(drag.kind==='paperMove'){
-  const {outline,result,snap}=moveCandidate(drag,raw);v.clearPreview();
-  previewPolygon(outline,result.ok?'#16a34a':'#dc2626');
+ if(['paperMove','paperCopy'].includes(drag.kind)){
+  const {outline,result,snap,anchor}=moveCandidate(drag,raw);v.clearPreview();
+  const color=result.ok?'#16a34a':'#dc2626';
+  previewPolygon(outline,color,true);
   if(result.ok)v.previewPaperGrid(outline,result.grids[result.index]);
   for(const l of result.placed||[])v.ghost(l);
   if(snap){state.snapTarget=snap;v.renderSnapTarget();}
-  status(result.ok?'離すと用紙・折り線・用紙グリッドを移動':reasons[result.reason]);return;
+  else v.mark(anchor,color);
+  status(result.ok?'離すと用紙・折り線・用紙グリッドを'+(copying(drag.kind)?'コピー':'移動'):reasons[result.reason]);return;
  }
  const {paper:candidate,snap}=dragCandidate(drag,raw),result=validateOutline(candidate),color=result.ok?'#16a34a':'#dc2626';
  v.clearPreview();
@@ -167,10 +210,10 @@ export function previewPaperDrag(drag,raw){
 }
 export function finishPaperDrag(drag,raw){
  if(!drag||drag.paper!==state.paper||drag.kind!==state.tool)return false;
- if(drag.kind==='paperMove')return commitPieces(moveCandidate(drag,raw).result,'用紙を移動しました');
+ if(['paperMove','paperCopy'].includes(drag.kind))return commitPieces(moveCandidate(drag,raw).result,copying(drag.kind)?'用紙をコピーしました':'用紙を移動しました');
  return commit(dragCandidate(drag,raw).paper);
 }
-function previewPolygon(p,color='#16a34a'){v.el('polygon',{points:v.paperPoints(p),fill:'none',stroke:color,'stroke-width':2.5,'stroke-dasharray':'6 4','vector-effect':'non-scaling-stroke'},v.preview());}
+function previewPolygon(p,color='#16a34a',shade=false){v.el('polygon',{points:v.paperPoints(p),fill:shade?color:'none','fill-opacity':shade ? .10 : 0,stroke:color,'stroke-width':2.5,'stroke-dasharray':'6 4','vector-effect':'non-scaling-stroke'},v.preview());}
 function hitEdge(raw,exclude=-1){
  let best=null,d=radius();
  const indices=state.papers.map((_,i)=>i).sort((a,b)=>Number(b===state.activePaperIndex)-Number(a===state.activePaperIndex));
@@ -206,7 +249,7 @@ function joinPreview(raw){
 export function previewPaper(raw){
  const tool=state.tool;
  if(!isPaperTool(tool)||tool==='paperRect')return;
- if(['paperSelect','paperMove'].includes(tool)){const i=paperAt(raw);if(i>=0)previewPolygon(state.papers[i],'#7c3aed');return;}
+ if(['paperSelect','paperMove','paperCopy'].includes(tool)){const i=paperAt(raw);if(i>=0)previewPolygon(state.papers[i],'#7c3aed');return;}
  if(tool==='paperSplit'){cutPreview(raw);return;}
  if(tool==='paperJoin'){joinPreview(raw);return;}
  if(tool==='paperVertex'||tool==='paperRemove'){
@@ -221,7 +264,7 @@ export function previewPaper(raw){
 }
 export function clickPaper(raw){
  const tool=state.tool;
- if(['paperSelect','paperMove'].includes(tool)){choose(paperAt(raw));return;}
+ if(['paperSelect','paperMove','paperCopy'].includes(tool)){choose(paperAt(raw));return;}
  if(tool==='paperSplit'){
   if(splitMode()==='points'&&!state.pending?.points?.length){
    state.pending={points:[snapPointInfo(raw).p]};status('分離直線の2点目を指定');return;

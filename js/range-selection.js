@@ -1,6 +1,6 @@
 // Pure rectangle selection; coordinates are in paper units, not screen pixels.
-import {EPS} from './geometry.js?v=2.6.6';
-import {chainIndices} from './line-selection.js?v=2.6.6';
+import {EPS} from './geometry.js?v=2.6.7';
+import {chainIndices} from './line-selection.js?v=2.6.7';
 
 export function rangeBounds(a,b){
  return {x0:Math.min(a.x,b.x),x1:Math.max(a.x,b.x),y0:Math.min(a.y,b.y),y1:Math.max(a.y,b.y)};

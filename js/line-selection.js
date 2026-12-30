@@ -1,5 +1,5 @@
 // Attribute and connected collinear selection (no geometry is modified).
-import {EPS,dist,unit,sub,cross,dot} from './geometry.js?v=2.6.6';
+import {EPS,dist,unit,sub,cross,dot} from './geometry.js?v=2.6.7';
 
 export function attributeIndices(lines,type){
  if(!['M','V','U'].includes(type))return [];

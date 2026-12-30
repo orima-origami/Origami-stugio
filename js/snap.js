@@ -1,9 +1,9 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state,currentGridDomains} from './state.js?v=2.6.6';
-import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper} from './geometry.js?v=2.6.6';
+import {state,currentGridDomains} from './state.js?v=2.6.7';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper} from './geometry.js?v=2.6.7';
 
-import {nearestDomainPoint,domainCrossings,domainContains,domainsAt} from './paper-grid.js?v=2.6.6';
+import {nearestDomainPoint,domainCrossings,domainContains,domainsAt} from './paper-grid.js?v=2.6.7';
 
 let cacheSource=null,cachePaper=null,cacheVertices=[];
 const priority={endpoint:0,intersection:0,corner:0,'grid-line':1,grid:2,line:3};

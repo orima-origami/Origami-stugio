@@ -1,7 +1,7 @@
 // A material lattice has a rigid coordinate frame and (after a join) an
 // optional convex region. The canvas lattice is a separate fixed reference.
 // All visible segments, snap points and reflection axes share these domains.
-import {SIZE,EPS,pt,add,sub,mul,dot,cross,dist,lerp,inside,normalizePaper,signedArea,gridBounds,gridAreaContains,gridSegment,lineDist,papersOverlap} from './geometry.js?v=2.6.6';
+import {SIZE,EPS,pt,add,sub,mul,dot,cross,dist,lerp,inside,normalizePaper,signedArea,gridBounds,gridAreaContains,gridSegment,lineDist,papersOverlap} from './geometry.js?v=2.6.7';
 export const MAX_GRID_REGIONS=64;
 const ORIGIN_LIMIT=1e7;
 const turn=Math.PI*2;

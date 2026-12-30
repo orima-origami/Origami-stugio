@@ -1,12 +1,12 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.6';
-import {state,selectedLines,currentGridDomains} from './state.js?v=2.6.6';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.6';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.6';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool} from './ui.js?v=2.6.6';
-import {vertexData} from './snap.js?v=2.6.6';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.6';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.6';
-import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.6.6';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.7';
+import {state,selectedLines,currentGridDomains} from './state.js?v=2.6.7';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.7';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.7';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool} from './ui.js?v=2.6.7';
+import {vertexData} from './snap.js?v=2.6.7';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.7';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.7';
+import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.6.7';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -83,7 +83,7 @@ export function renderMultiOptions(){
  $('alternateFolds').disabled=!['M','V'].includes(state.attribute);
 }
 export function clearPreview(restorePersistent=true){preview().replaceChildren();if($('placementStatus'))$('placementStatus').textContent='';state.snapTarget=null;$('snapStatus').textContent='';if(restorePersistent){renderConstructionPoints();renderMultiGuides();}}
-const snapLabels={endpoint:'端点',intersection:'交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点',line:'線分上',guide:'作図ガイド上'};
+const snapLabels={endpoint:'端点',intersection:'交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点','grid-step':'グリッド単位の移動',line:'線分上',guide:'作図ガイド上'};
 export function renderSnapTarget(){
   const target=state.snapTarget;
   if(!state.snap||!target||target.kind==='free'){ $('snapStatus').textContent='';return; }
@@ -161,8 +161,9 @@ export function renderPaperOptions(force=false){
   $('unifyPaperGrid').hidden=state.gridMode!=='paper'||(set.length===1&&!set[0].mask);
  }
  if($('paperPieceCount'))$('paperPieceCount').textContent='用紙 '+(state.activePaperIndex+1)+' / '+state.papers.length+' 枚';
+ if($('paperPlacementOptions'))$('paperPlacementOptions').hidden=!['paperMove','paperCopy'].includes(state.tool);
  if($('paperSplitOptions'))$('paperSplitOptions').hidden=state.tool!=='paperSplit';
- if($('resetPaper'))$('resetPaper').hidden=['paperSelect','paperMove','paperSplit','paperJoin'].includes(state.tool);
+ if($('resetPaper'))$('resetPaper').hidden=['paperSelect','paperMove','paperCopy','paperSplit','paperJoin'].includes(state.tool);
  $('paperDimensions').textContent='外接寸法：'+format((b.x1-b.x0)*k,4)+' × '+format((b.y1-b.y0)*k,4)+' grid ／ 頂点 '+state.paper.length;
  if(force||optionsPaper!==state.paper||optionsGrid!==state.grid||optionsTool!==state.tool){
   optionsPaper=state.paper;optionsGrid=state.grid;optionsTool=state.tool;
@@ -173,13 +174,13 @@ export function renderPaperHandles(){
  const group=$('paperHandles');if(!group)return;
  group.replaceChildren();
  if(!isPaperTool(state.tool))return;
- if(state.papers.length>1||['paperSelect','paperMove','paperSplit','paperJoin'].includes(state.tool)){
+ if(state.papers.length>1||['paperSelect','paperMove','paperCopy','paperSplit','paperJoin'].includes(state.tool)){
   el('polygon',{points:paperPoints(state.paper),fill:'none',stroke:'#7c3aed','stroke-width':2,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},group);
  }
  if(state.tool==='paperJoin'&&state.pending?.joinTarget){
   const t=state.pending.joinTarget,p=state.papers[t.piece];if(p)svgLine({a:p[t.edge],b:p[(t.edge+1)%p.length]},group,'#16a34a',4);
  }
- if(['paperRect','paperSelect','paperMove','paperSplit','paperJoin'].includes(state.tool))return;
+ if(['paperRect','paperSelect','paperMove','paperCopy','paperSplit','paperJoin'].includes(state.tool))return;
  const z=Math.max(state.zoom,1e-9);
  for(let i=0;i<state.paper.length;i++){
   const p=state.paper[i],q=state.paper[(i+1)%state.paper.length];

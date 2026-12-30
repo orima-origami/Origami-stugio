@@ -1,10 +1,10 @@
 // Atomic convex-piece operations. Geometry remains in world coordinates;
 // material grid frames travel with each piece. Touching pieces are independent
 // until a successful full-edge join.
-import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint} from './geometry.js?v=2.6.6';
-import {overlapLength} from './topology.js?v=2.6.6';
-import {planMirrorPlacement} from './edit-transform.js?v=2.6.6';
-import {defaultPaperGrids,normalizePaperGrids,restrictGrids,rigidGrids,joinedGrids} from './paper-grid.js?v=2.6.6';
+import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint} from './geometry.js?v=2.6.7';
+import {overlapLength} from './topology.js?v=2.6.7';
+import {planMirrorPlacement} from './edit-transform.js?v=2.6.7';
+import {defaultPaperGrids,normalizePaperGrids,restrictGrids,rigidGrids,joinedGrids} from './paper-grid.js?v=2.6.7';
 const fail=reason=>({ok:false,reason});
 const edge=(paper,index)=>({a:paper[index],b:paper[(index+1)%paper.length]});
 function pushPoint(points,p){if(!points.length||dist(points.at(-1),p)>EPS)points.push(p);}
@@ -65,6 +65,25 @@ export function movePiece(papers,lines,index,offset,{autoSplit=false,grids=defau
  const nextGrids=normalizePaperGrids(grids.map((set,i)=>i===index?rigidGrids(set,papers[index],convert,0):set),next);
  return nextGrids?{...r,papers:next,index,grids:nextGrids}:fail('gridLimit');
 }
+// Copy material only: retain the complete original crease geometry, and
+// duplicate the portion of each crease inside the chosen sheet. A shared
+// boundary belongs to both sheets; unrelated free construction stays put.
+export function copyPiece(papers,lines,index,offset,{autoSplit=false,grids=defaultPaperGrids(papers)}={}){
+ if(papers.length>=MAX_PAPERS)return fail('limit');
+ if(!papers[index]||!offset||!Number.isFinite(offset.x)||!Number.isFinite(offset.y)||dist(offset,pt(0,0))<=EPS)return fail('noop');
+ const convert=p=>add(p,offset),copied=papers[index].map(convert);
+ if(copied.some(p=>!validWorkPoint(p)))return fail('limit');
+ const next=[...papers,copied];
+ if(!normalizePapers(next))return fail('overlap');
+ const placed=lines.map(l=>clipSegment(l,papers[index])).filter(Boolean).map(l=>({a:convert(l.a),b:convert(l.b),type:l.type}));
+ if(placed.some(l=>!validWorkPoint(l.a)||!validWorkPoint(l.b)))return fail('limit');
+ if(placed.some((a,i)=>lines.some(b=>a.type!==b.type&&overlapLength(a,b)>EPS)||placed.slice(0,i).some(b=>a.type!==b.type&&overlapLength(a,b)>EPS)))return fail('conflict');
+ const nextGrids=normalizePaperGrids([...grids,rigidGrids(grids[index],papers[index],convert,0)],next);
+ if(!nextGrids)return fail('gridLimit');
+ const r=placed.length?planMirrorPlacement(lines,placed,{allowOutside:true,autoSplit}):{ok:true,lines};
+ return r.ok?{ok:true,papers:next,lines:r.lines,index:next.length-1,grids:nextGrids,placed}:fail('conflict');
+}
+
 // Full equal-length edges, opposing directions: rigid transform, no scaling.
 export function joinPieces(papers,lines,target,source,{autoSplit=false,grids=defaultPaperGrids(papers)}={}){
  if(!target||!source||target.piece===source.piece||!papers[target.piece]||!papers[source.piece])return fail('join');
