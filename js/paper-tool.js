@@ -1,11 +1,11 @@
 // Paper outline editing; a gesture previews a candidate, never edits the
 // document until release. Existing crease coordinates are immutable here.
-import {state,replacePaper,replaceDocument,choosePaper} from './state.js?v=2.6.4';
-import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,normalizePapers,clip} from './geometry.js?v=2.6.4';
-import {$,status,hints,isPaperTool} from './ui.js?v=2.6.4';
-import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.6.4';
-import * as v from './view.js?v=2.6.4';
-import {splitPiece,movePiece,joinPieces} from './paper-ops.js?v=2.6.4';
+import {state,replacePaper,replaceDocument,choosePaper} from './state.js?v=2.6.5';
+import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,normalizePapers,clip} from './geometry.js?v=2.6.5';
+import {$,status,hints,isPaperTool} from './ui.js?v=2.6.5';
+import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.6.5';
+import * as v from './view.js?v=2.6.5';
+import {splitPiece,movePiece,joinPieces} from './paper-ops.js?v=2.6.5';
 
 const reasons={shape:'凸多角形になるように変更してください（頂点3〜32個、座標は基準用紙の10倍以内）',outside:'折り線が用紙外に出るため変更できません',overlap:'別の用紙と重なるか、外周が不正です',cut:'用紙を2つに分ける直線を指定してください',limit:'用紙は最大16枚、作業座標は基準用紙の10倍以内です',join:'別の用紙の辺を指定してください',length:'同じ長さの辺を指定してください',concave:'接続結果が凸多角形にならないため接続できません',conflict:'移動先に異なる属性の重複線があります',noop:'変更はありません'};
 const radius=()=>16/Math.max(state.zoom,1e-9);

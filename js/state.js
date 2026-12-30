@@ -1,4 +1,4 @@
-import {getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers} from './geometry.js?v=2.6.4';
+import {getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers} from './geometry.js?v=2.6.5';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 export const state={
  get paper(){return getPaper();},set paper(value){setPaper(value);},get papers(){return getPapers();},get activePaperIndex(){return getPaperIndex();},gridExtended:false,allowOutside:true,

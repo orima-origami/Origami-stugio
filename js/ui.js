@@ -5,7 +5,10 @@ export const labels={draw:'2点間の線分',extend:'線分延長',bisector:'角
 export const hints={draw:'始点を指定',extend:'延長したい線分の端点側を選択',bisector:'角の1点目を指定',angleMulti:'角の1点目を指定',perpBisector:'1点目を指定',perpMulti:'等分する範囲の1点目を指定',perpendicular:'垂線が通る点を指定',parallel:'平行線が通る点を指定',divide:'等分する基準線分を選択',ratio:'内分する線分を選択',split:'交点で分割する線分を選択',select:'線分を1本選択',multi:'タップで個別選択・解除、ドラッグで範囲選択、空白タップで全解除',typeSelect:'線分または属性ボタンを指定、空白タップで全解除',chain:'連続線分の1本をタップ',pan:'ドラッグで画面を移動',mergePoint:'削除する分割点をタップ（緑：統合可能、橙：保護）',delete:'削除する線分を選択',copy:'コピーの基準点を指定',move:'移動の基準点を指定',mirror:'対称軸の始点を指定',rotate:'角度と回数を設定し、回転中心を指定',rotateMove:'角度を設定し、回転中心を指定',paperRect:'4辺の座標を入力して寸法を適用',paperEdge:'外周の辺をドラッグして平行に移動',paperVertex:'外周の頂点をドラッグ',paperInsert:'外周の辺をタップして頂点を追加',paperRemove:'削除する外周の頂点をタップ',paperSelect:'編集する用紙をタップ',paperMove:'用紙をドラッグして折り線と一緒に移動',paperSplit:'選択中の用紙を切る直線を指定',paperJoin:'動かさない用紙の辺を指定'};
 export const rangeSelectionTools=['multi','typeSelect','chain','move'];
 const sourceSelectionTools=['copy','mirror','rotate','rotateMove'];
-export const editSourceSelecting=(tool,pending)=>sourceSelectionTools.includes(tool)&&!pending?.source;
+// Two-point mirror axes and in-place rotation keep their original workflow.
+export const longPressCopy=(tool)=>$('copyPlacementMethod')?.value==='hold'&&
+ (tool==='rotate'||(tool==='mirror'&&$('mirrorMethod')?.value!=='points'));
+export const editSourceSelecting=(tool,pending)=>sourceSelectionTools.includes(tool)&&(longPressCopy(tool)||!pending?.source);
 export const rangeSelectionActive=(tool,pending)=>rangeSelectionTools.includes(tool)||editSourceSelecting(tool,pending);
 export const defaultRangeMode=tool=>['multi','move',...sourceSelectionTools].includes(tool)?'add':'replace';
 export const creaseTypeLabels={M:'山折り',V:'谷折り',U:'補助線'};

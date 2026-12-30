@@ -1,11 +1,11 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.4';
-import {state,selectedLines} from './state.js?v=2.6.4';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,gridBounds,gridSegments,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.4';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.4';
-import {$,labels,rangeSelectionActive,editSourceSelecting,isPaperTool} from './ui.js?v=2.6.4';
-import {vertexData} from './snap.js?v=2.6.4';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.4';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.4';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.5';
+import {state,selectedLines} from './state.js?v=2.6.5';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,gridBounds,gridSegments,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.5';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.5';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool} from './ui.js?v=2.6.5';
+import {vertexData} from './snap.js?v=2.6.5';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.5';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.5';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -218,8 +218,10 @@ export function renderRangeOptions(){
 }
 export function renderTransformOptions(){
  const box=$('transformOptions');if(!box)return;
- const active=EDIT_TOOLS.includes(state.tool),selecting=editSourceSelecting(state.tool,state.pending);
- if($('beginEditPlacement')){$('beginEditPlacement').hidden=!selecting;$('beginEditPlacement').disabled=!state.selected.size;}
+ const active=EDIT_TOOLS.includes(state.tool),selecting=editSourceSelecting(state.tool,state.pending),hold=longPressCopy(state.tool);
+ if($('copyPlacementOptions'))$('copyPlacementOptions').hidden=!(state.tool==='rotate'||(state.tool==='mirror'&&$('mirrorMethod')?.value!=='points'));
+ if($('copyHoldNote'))$('copyHoldNote').hidden=!hold;
+ if($('beginEditPlacement')){$('beginEditPlacement').hidden=!selecting||hold;$('beginEditPlacement').disabled=!state.selected.size;}
  if($('editReselect'))$('editReselect').hidden=!active||state.tool==='move'||selecting;
  box.hidden=!active;
  const translate=active&&['copy','move'].includes(state.tool),rotation=active&&['rotate','rotateMove'].includes(state.tool);

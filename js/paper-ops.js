@@ -1,9 +1,9 @@
 // Atomic convex-piece operations. Coordinates remain in the global reference
 // grid and each piece has its own exterior. Touching pieces are independent
 // until a successful full-edge join.
-import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint} from './geometry.js?v=2.6.4';
-import {overlapLength} from './topology.js?v=2.6.4';
-import {planMirrorPlacement} from './edit-transform.js?v=2.6.4';
+import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint} from './geometry.js?v=2.6.5';
+import {overlapLength} from './topology.js?v=2.6.5';
+import {planMirrorPlacement} from './edit-transform.js?v=2.6.5';
 const fail=reason=>({ok:false,reason});
 const edge=(paper,index)=>({a:paper[index],b:paper[(index+1)%paper.length]});
 function pushPoint(points,p){if(!points.length||dist(points.at(-1),p)>EPS)points.push(p);}

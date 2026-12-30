@@ -1,21 +1,21 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.6.4';
-import * as g from './geometry.js?v=2.6.4';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.4';
-import {isMultiTool} from './multidivision.js?v=2.6.4';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.4';
-import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.4';
-import * as v from './view.js?v=2.6.4';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.4';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.4';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.4';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.6.4';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.6.5';
+import * as g from './geometry.js?v=2.6.5';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.5';
+import {isMultiTool} from './multidivision.js?v=2.6.5';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.5';
+import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.5';
+import * as v from './view.js?v=2.6.5';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.5';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.5';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.5';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.6.5';
 const workArea=()=>g.workPaper(state.allowOutside);
 const inside=p=>g.inside(p,workArea());
 const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
 const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate,splitAll}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.6.4';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement,nearestGridAxis} from './edit-transform.js?v=2.6.4';
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.6.5';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement,nearestGridAxis} from './edit-transform.js?v=2.6.5';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -167,6 +167,10 @@ const isMoving=()=>state.tool==='move'||state.tool==='rotateMove';
 export const isEditTool=tool=>ops.includes(tool)||tool==='delete'||tool==='mergePoint';
 const moveDragHint=()=>state.moveRangeOnly?'タップで個別選択・解除、ドラッグで範囲選択（優先OFFで移動）':'タップで選択・解除、線分ドラッグで移動、空白ドラッグで範囲選択（空白タップで全解除）';
 function operationHint(){
+ if(longPressCopy(state.tool)){
+  const axis=state.tool==='rotate'?'回転中心':mirrorMode()==='gridV'?'グリッドの縦線':mirrorMode()==='gridH'?'グリッドの横線':state.showGrid?'対称軸（線分・グリッド）':'対称軸（既存線分）';
+  return (state.selected.size?state.selected.size+'本を選択中。'+axis+'を長押し→離して配置':'対象線分をタップ・範囲ドラッグで選択')+'（空白タップで全解除）';
+ }
  if(editSourceSelecting(state.tool,state.pending))return labels[state.tool]+'する線分をタップ・範囲選択（空白タップで全解除）'+(state.tool==='copy'&&translationMode()==='drag'?'。選択線をドラッグでコピー':'。配置を開始');
  if(state.tool==='move'&&translationMode()==='drag')return moveDragHint();
  if(state.tool==='move'&&!state.selected.size)return '移動する線分をタップまたは範囲ドラッグで選択';
@@ -263,7 +267,7 @@ export function resumeAfterReset(resetMove=false){
  v.clearPreview();v.renderUI();status(selectionHint());
 }
 export function beginEditPlacement(){
- if(!editSourceSelecting(state.tool,state.pending))return;
+ if(longPressCopy(state.tool)||!editSourceSelecting(state.tool,state.pending))return;
  if(!state.selected.size){status('線分を選択してください');return;}
  state.pending=operationSource();state.rangeRevision++;v.clearPreview();v.renderUI();status(operationHint());
 }
@@ -275,15 +279,16 @@ export function startOperation(tool){
  if(tool==='move'){enterEditMove();return;}
  const changing=tool!==state.tool;
  setTool(tool);if(changing)resetEditOptions();
- state.pending=operationSource();
+ state.pending=longPressCopy(tool)?null:operationSource();
  v.renderUI();status(operationHint());
 }
 export function updateOperationOptions(resetPoints=false){
  if(!ops.includes(state.tool))return;
+ if(longPressCopy(state.tool))state.pending=null;
  if(resetPoints&&state.pending)state.pending.points=[];
  if(resetPoints&&state.tool==='move')state.moveRangeOnly=false;
  state.rangeRevision++;v.clearPreview();v.renderTransformOptions();v.renderRangeOptions();
- if(resetPoints||(state.tool==='mirror'&&mirrorMode()!=='points'))status(operationHint());
+ if(resetPoints||longPressCopy(state.tool)||(state.tool==='mirror'&&mirrorMode()!=='points'))status(operationHint());
  if(['copy','move'].includes(state.tool)&&translationMode()==='numeric')previewNumericPlacement();
 }
 // A grab is stored in the pointer gesture, not in the document. The grabbed
@@ -371,6 +376,36 @@ export function rotateAboutPaperCenter(){
  const s=state.pending||operationSource();
  if(!s?.source||!['rotate','rotateMove'].includes(state.tool))return;
  commitPlacement(s,getSpec(s,g.paperCenter()));
+}
+// The source and snapped reference are frozen when the hold becomes a
+// preview. The input layer validates the gesture/revision before release.
+export function previewLongPressCopy(raw){
+ const s=operationSource();
+ if(!longPressCopy(state.tool)||!s?.source)return null;
+ v.clearPreview();
+ if(!inside(raw)){
+  if($('placementStatus'))$('placementStatus').textContent=editError.outside;
+  return null;
+ }
+ let spec;
+ if(state.tool==='mirror'){
+  const axis=mirrorAxis(raw);
+  if(!axis){
+   if($('placementStatus'))$('placementStatus').textContent='対称軸を指定してください';
+   return null;
+  }
+  spec=getSpec(s,null,copy(axis));v.highlight(axis);
+ }else{
+  const p=getPoint(raw);
+  spec=getSpec(s,p);v.mark(p,'#d97706');v.renderSnapTarget();
+ }
+ drawPlacement(s,spec);
+ return {source:s,spec};
+}
+export function finishLongPressCopy(placement){
+ if(!longPressCopy(state.tool))return false;
+ if(!placement){status('有効な基準を指定してください。'+operationHint());return false;}
+ return commitPlacement(placement.source,placement.spec);
 }
 function editSourceTap(raw){
  const hit=nearestLine(raw);
