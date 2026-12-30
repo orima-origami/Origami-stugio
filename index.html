@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.6.3"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.6.3.1"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.6.3</span><span id="projectName">無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.6.3.1</span><span id="projectName">無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示" aria-controls="tools" aria-expanded="true" title="ツールパネル">☰</button>
   <button id="singleSelect" data-tool="select" aria-pressed="false" title="線分を1本選択">単一選択</button>
@@ -59,7 +59,7 @@
    <button id="applyPaperRect">寸法を適用</button>
   </div>
   <button id="resetPaper">基準の正方形に戻す</button>
-  <p class="inputNote">折り線の位置は変えません。折り線が用紙外に出る変更、凹形状はできません。</p>
+  <p class="inputNote">折り線の位置は変えません。辺・頂点はグリッドや既存線分に吸着します。凹形状には対応していません。</p>
  </div><div id="rangeOptions" hidden>
   <label id="moveRangeOnlyOption" class="check" hidden><input id="moveRangeOnly" type="checkbox">範囲選択優先（線分上からも範囲選択）</label>
   <div class="rangeCaption" id="rangeHitLabel">選択条件</div>
@@ -100,6 +100,7 @@
   <details class="section" open><summary>グリッド・スナップ</summary>
    <label for="division">分割数</label><input id="division" type="number" min="1" max="128" value="16">
    <label class="check"><input id="showGrid" type="checkbox" checked>グリッド表示</label>
+   <label class="check"><input id="allowOutside" type="checkbox" checked>用紙外にも作図・配置</label>
    <label class="check"><input id="gridExtended" type="checkbox">グリッドを用紙全体に延長</label>
    <label class="check"><input id="showVertices" type="checkbox" checked>頂点・交点表示</label>
    <div id="vertexLegend" class="vertexLegend"><span><i></i>端点</span><span><i></i>交点</span></div>
@@ -132,7 +133,7 @@
 <input id="backupFileInput" type="file" accept=".json,application/json" hidden>
 <dialog id="projectDialog"></dialog><dialog id="backupDialog"></dialog>
 <script type="module">
-import('./js/main.js?v=2.6.3').catch(error => {
+import('./js/main.js?v=2.6.3.1').catch(error => {
   console.error('Origami Studio startup:', error);
   document.getElementById('status').textContent = '起動エラー：' + (error?.message || String(error));
 });
