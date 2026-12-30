@@ -1,13 +1,13 @@
-import {state,history} from './state.js?v=2.6.5';
-import {checkTheorem} from './geometry.js?v=2.6.5';
-import {$,status,bindPanels,isPaperTool,longPressCopy} from './ui.js?v=2.6.5';
-import * as v from './view.js?v=2.6.5';
-import * as t from './tools.js?v=2.6.5';
-import {setMultiCount} from './multi-tool.js?v=2.6.5';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.6.5';
-import * as s from './storage.js?v=2.6.5';
-import {applyPaperRect,resetPaper} from './paper-tool.js?v=2.6.5';
-import {bindInput,inputStatus} from './input.js?v=2.6.5';
+import {state,history} from './state.js?v=2.6.6';
+import {checkTheorem} from './geometry.js?v=2.6.6';
+import {$,status,bindPanels,isPaperTool,longPressCopy} from './ui.js?v=2.6.6';
+import * as v from './view.js?v=2.6.6';
+import * as t from './tools.js?v=2.6.6';
+import {setMultiCount} from './multi-tool.js?v=2.6.6';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.6.6';
+import * as s from './storage.js?v=2.6.6';
+import {applyPaperRect,resetPaper,unifyPaperGrid} from './paper-tool.js?v=2.6.6';
+import {bindInput,inputStatus} from './input.js?v=2.6.6';
 function theorem(mode){const r=checkTheorem(state.lines,mode);state.marks=r.bad.map(p=>({...p,color:mode==='M'?'#ff6600':'#9c36e0'}));v.render();$('result').textContent=r.conflict?'山谷の異なる折り線が重複しています':(mode==='M'?'前川定理':'川崎定理')+'：'+r.checked.length+'頂点、違反 '+r.bad.length+'箇所。'+(r.checked.length&&!r.bad.length?'局所条件を満たしています。':'');status($('result').textContent);}
 const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{state.marks=[];v.render();$('result').textContent='';},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:s.exportSVG,fold:s.exportFOLD,backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
@@ -24,6 +24,12 @@ if($('paperSplitMethod'))$('paperSplitMethod').onchange=()=>{cancelInputGesture(
 if($('applyPaperRect'))$('applyPaperRect').onclick=()=>{cancelInputGesture();applyPaperRect();s.autoSave();};
 if($('resetPaper'))$('resetPaper').onclick=()=>{cancelInputGesture();resetPaper();s.autoSave();};
 if($('allowOutside'))$('allowOutside').onchange=()=>{state.allowOutside=$('allowOutside').checked;state.rangeRevision++;cancelInputGesture();t.resumeAfterReset();v.render();s.saveSettings();status('用紙外の作図・配置：'+(state.allowOutside?'ON':'OFF'));};
+if($('unifyPaperGrid'))$('unifyPaperGrid').onclick=()=>{cancelInputGesture();unifyPaperGrid();s.autoSave();};
+if($('gridMode'))$('gridMode').onchange=()=>{
+ state.gridMode=$('gridMode').value==='fixed'?'fixed':'paper';
+ state.rangeRevision++;cancelInputGesture();v.drawGrid();v.renderPaperOptions(true);t.updateOperationOptions();s.autoSave();
+ status('グリッド基準：'+(state.gridMode==='paper'?'用紙に追従':'固定（従来）'));
+};
 if($('gridExtended'))$('gridExtended').onchange=()=>{state.gridExtended=$('gridExtended').checked;state.rangeRevision++;cancelInputGesture();v.drawGrid();s.autoSave();};
 if($('rotatePaperCenter'))$('rotatePaperCenter').onclick=t.rotateAboutPaperCenter;
 for(const b of document.querySelectorAll('[data-tool]'))b.onclick=()=>t.setTool(b.dataset.tool);

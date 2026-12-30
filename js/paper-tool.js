@@ -1,13 +1,14 @@
 // Paper outline editing; a gesture previews a candidate, never edits the
 // document until release. Existing crease coordinates are immutable here.
-import {state,replacePaper,replaceDocument,choosePaper} from './state.js?v=2.6.5';
-import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,normalizePapers,clip} from './geometry.js?v=2.6.5';
-import {$,status,hints,isPaperTool} from './ui.js?v=2.6.5';
-import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.6.5';
-import * as v from './view.js?v=2.6.5';
-import {splitPiece,movePiece,joinPieces} from './paper-ops.js?v=2.6.5';
+import {state,replacePaper,replaceDocument,choosePaper} from './state.js?v=2.6.6';
+import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,normalizePapers,clip} from './geometry.js?v=2.6.6';
+import {$,status,hints,isPaperTool} from './ui.js?v=2.6.6';
+import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.6.6';
+import * as v from './view.js?v=2.6.6';
+import {splitPiece,movePiece,joinPieces} from './paper-ops.js?v=2.6.6';
 
-const reasons={shape:'凸多角形になるように変更してください（頂点3〜32個、座標は基準用紙の10倍以内）',outside:'折り線が用紙外に出るため変更できません',overlap:'別の用紙と重なるか、外周が不正です',cut:'用紙を2つに分ける直線を指定してください',limit:'用紙は最大16枚、作業座標は基準用紙の10倍以内です',join:'別の用紙の辺を指定してください',length:'同じ長さの辺を指定してください',concave:'接続結果が凸多角形にならないため接続できません',conflict:'移動先に異なる属性の重複線があります',noop:'変更はありません'};
+import {defaultFrame,roundInFrame,normalizePaperGrids,restrictGrids} from './paper-grid.js?v=2.6.6';
+const reasons={gridLimit:'グリッド領域が複雑すぎるため変更できません（最大64領域）',shape:'凸多角形になるように変更してください（頂点3〜32個、座標は基準用紙の10倍以内）',outside:'折り線が用紙外に出るため変更できません',overlap:'別の用紙と重なるか、外周が不正です',cut:'用紙を2つに分ける直線を指定してください',limit:'用紙は最大16枚、作業座標は基準用紙の10倍以内です',join:'別の用紙の辺を指定してください',length:'同じ長さの辺を指定してください',concave:'接続結果が凸多角形にならないため接続できません',conflict:'移動先に異なる属性の重複線があります',noop:'変更はありません'};
 const radius=()=>16/Math.max(state.zoom,1e-9);
 const vertexAt=(raw,paper=state.paper)=>{
  let i=-1,best=radius();
@@ -19,11 +20,13 @@ const edgeAt=(raw,paper=state.paper)=>{
  paper.forEach((a,j)=>{const d=lineDist(raw,{a,b:paper[(j+1)%paper.length]});if(d<best){i=j;best=d;}});
  return i;
 };
-const paperSnap=p=>{
+const paperSnap=(p,fixed=false)=>{
  if(!state.snap||!state.snapGrid)return p;
  // The outline may extend beyond the current sheet and reference square.
  // Use the same grid pitch there; never clamp the outline to the old sheet.
- const step=SIZE/state.grid,q=pt(Math.round(p.x/step)*step,Math.round(p.y/step)*step);
+ const set=state.paperGrids[state.activePaperIndex];
+ const frame=fixed||state.gridMode==='fixed'?defaultFrame():set.find(r=>r.mask&&inside(p,r.mask))||set[0]||defaultFrame();
+ const q=roundInFrame(p,frame,state.grid);
  return state.gridAlways||dist(p,q)<=state.snapTolerance/state.zoom?q:p;
 };
 function validateOutline(raw){
@@ -31,6 +34,8 @@ function validateOutline(raw){
  if(!r.ok)return r;
  const papers=state.papers.map((p,i)=>i===state.activePaperIndex?r.paper:p);
  if(!normalizePapers(papers))return {ok:false,reason:'overlap'};
+ const grids=state.paperGrids.map((set,i)=>i===state.activePaperIndex?restrictGrids(set,r.paper):set);
+ if(!normalizePaperGrids(grids,papers))return {ok:false,reason:'gridLimit'};
  if(!state.allowOutside&&state.lines.some(l=>!inside(l.a,papers)||!inside(l.b,papers)))return {ok:false,reason:'outside'};
  return r;
 }
@@ -52,7 +57,7 @@ function choose(index){
 }
 function commitPieces(result,message){
  if(!result.ok){status(reasons[result.reason]||'操作できません');return false;}
- if(!replaceDocument(result.papers,result.lines,result.index)){status('変更はありません');return false;}
+ if(!replaceDocument(result.papers,result.lines,result.index,result.grids)){status('変更はありません');return false;}
  v.clearPreview();v.render();status(message+'。'+hints[state.tool]);return true;
 }
 export function beginPaperDrag(raw){
@@ -76,9 +81,9 @@ function moveCandidate(drag,raw){
    const p=project(aim,l);if(!inside(p,drag.source))targets.push({p,kind:'line'});
   }
   snap=targets.filter(t=>dist(t.p,aim)<=snapRadius()).sort((a,b)=>dist(a.p,aim)-dist(b.p,aim))[0]||null;
-  offset=sub(snap?.p||paperSnap(aim),drag.anchor);
+  offset=sub(snap?.p||paperSnap(aim,true),drag.anchor);
  }
- return {offset,snap,outline:drag.source.map(p=>add(p,offset)),result:movePiece(state.papers,state.lines,drag.piece,offset,{autoSplit:state.autoSplit})};
+ return {offset,snap,outline:drag.source.map(p=>add(p,offset)),result:movePiece(state.papers,state.lines,drag.piece,offset,{autoSplit:state.autoSplit,grids:state.paperGrids})};
 }
 // Use only real current crease geometry (no deleted lines or self-attraction
 // from the outline being edited). Grid snapping remains the fallback.
@@ -147,9 +152,10 @@ export function previewPaperDrag(drag,raw){
  if(drag.kind==='paperMove'){
   const {outline,result,snap}=moveCandidate(drag,raw);v.clearPreview();
   previewPolygon(outline,result.ok?'#16a34a':'#dc2626');
+  if(result.ok)v.previewPaperGrid(outline,result.grids[result.index]);
   for(const l of result.placed||[])v.ghost(l);
   if(snap){state.snapTarget=snap;v.renderSnapTarget();}
-  status(result.ok?'離すと用紙と折り線を移動':reasons[result.reason]);return;
+  status(result.ok?'離すと用紙・折り線・用紙グリッドを移動':reasons[result.reason]);return;
  }
  const {paper:candidate,snap}=dragCandidate(drag,raw),result=validateOutline(candidate),color=result.ok?'#16a34a':'#dc2626';
  v.clearPreview();
@@ -193,8 +199,8 @@ function joinPreview(raw){
  const target=state.pending?.joinTarget,h=hitEdge(raw,target?.piece??-1);
  if(!h)return;v.highlight(h.line);
  if(!target)return;
- const result=joinPieces(state.papers,state.lines,target,h,{autoSplit:state.autoSplit});
- if(result.ok){previewPolygon(result.papers[result.index]);for(const l of result.placed||[])v.ghost(l);status('タップで辺を接続');}
+ const result=joinPieces(state.papers,state.lines,target,h,{autoSplit:state.autoSplit,grids:state.paperGrids});
+ if(result.ok){previewPolygon(result.papers[result.index]);v.previewPaperGrid(result.moved,result.movingGrids);for(const l of result.placed||[])v.ghost(l);status('タップで辺を接続');}
  else status(reasons[result.reason]||'接続できません');
 }
 export function previewPaper(raw){
@@ -221,13 +227,13 @@ export function clickPaper(raw){
    state.pending={points:[snapPointInfo(raw).p]};status('分離直線の2点目を指定');return;
   }
   const guide=splitGuide(raw);if(!guide){status('基準線分をタップしてください');return;}
-  commitPieces(splitPiece(state.papers,state.lines,state.activePaperIndex,guide.a,guide.b),'用紙を2枚に分離しました');return;
+  commitPieces(splitPiece(state.papers,state.lines,state.activePaperIndex,guide.a,guide.b,{grids:state.paperGrids}),'用紙を2枚に分離しました');return;
  }
  if(tool==='paperJoin'){
   const target=state.pending?.joinTarget,h=hitEdge(raw,target?.piece??-1);
   if(!h){status(target?'別の用紙の辺を指定':'動かさない用紙の辺を指定');return;}
   if(!target){state.pending={joinTarget:{piece:h.piece,edge:h.edge},points:[]};v.renderPaperHandles();status('接続して移動させる用紙の辺を指定');return;}
-  commitPieces(joinPieces(state.papers,state.lines,target,h,{autoSplit:state.autoSplit}),'用紙を接続しました');return;
+  commitPieces(joinPieces(state.papers,state.lines,target,h,{autoSplit:state.autoSplit,grids:state.paperGrids}),'用紙を接続しました');return;
  }
  if(tool==='paperInsert'){
   if(state.paper.length>=MAX_PAPER_VERTICES){status('外周の頂点は最大32個です');return;}
@@ -256,4 +262,14 @@ export function resetPaper(){
  const next=rectPaper();
  if(samePaper(next,state.paper)){v.renderPaperOptions(true);status('既に基準の正方形です');return;}
  commit(next,true);
+}
+
+// After joining dissimilar regions, this explicit undoable action fills the
+// selected piece with a single lattice, keeping its first frame.
+export function unifyPaperGrid(){
+ if(!isPaperTool(state.tool)||state.gridMode!=='paper')return false;
+ const index=state.activePaperIndex,set=state.paperGrids[index];
+ const grids=state.paperGrids.map((r,i)=>i===index?[{...(set[0]||defaultFrame()),mask:null}]:r);
+ if(!replaceDocument(state.papers,state.lines,index,grids))return false;
+ v.clearPreview();v.render();status('選択中の用紙グリッドを統一しました');return true;
 }

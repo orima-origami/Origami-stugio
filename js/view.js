@@ -1,11 +1,12 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.5';
-import {state,selectedLines} from './state.js?v=2.6.5';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,gridBounds,gridSegments,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.5';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.5';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool} from './ui.js?v=2.6.5';
-import {vertexData} from './snap.js?v=2.6.5';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.5';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.5';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.6';
+import {state,selectedLines,currentGridDomains} from './state.js?v=2.6.6';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.6';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.6';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool} from './ui.js?v=2.6.6';
+import {vertexData} from './snap.js?v=2.6.6';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.6';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.6';
+import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.6.6';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -134,16 +135,19 @@ export function renderPaper(){
  const r=$('canvas').getBoundingClientRect(),b=contentBounds(state.lines);
  if(r.width&&r.height){state.baseZoom=Math.min(r.width/(b.x1-b.x0),r.height/(b.y1-b.y0))*.9;$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';}
 }
+function drawGridPath(domains,parent,attrs={}){
+ let d='';
+ const n=x=>Math.round(x*1e8)/1e8;
+ for(const l of gridLines(domains,state.grid))d+='M'+n(l.a.x)+' '+n(l.a.y)+'L'+n(l.b.x)+' '+n(l.b.y)+' ';
+ if(d)el('path',{d,stroke:'#dcdfe3','stroke-width':.65,'vector-effect':'non-scaling-stroke',fill:'none',...attrs},parent);
+}
 export function drawGrid(){
  const group=$('grid');group.replaceChildren();if(!state.showGrid)return;
- const step=SIZE/state.grid,b=gridBounds(state.papers,state.gridExtended);let d='';
- for(const k of ['x','y']){
-  const lo=Math.ceil((b[k+'0']-EPS)/step),hi=Math.floor((b[k+'1']+EPS)/step);
-  for(let i=lo;i<=hi;i++){
-   for(const l of gridSegments(k,i*step,state.gridExtended))d+='M'+l.a.x+' '+l.a.y+'L'+l.b.x+' '+l.b.y+' ';
-  }
- }
- if(d)el('path',{d,stroke:'#dcdfe3','stroke-width':.65,'vector-effect':'non-scaling-stroke',fill:'none'},group);
+ drawGridPath(currentGridDomains(true),group);
+}
+export function previewPaperGrid(paper,regions){
+ if(state.showGrid&&state.gridMode==='paper'&&paper&&regions)
+  drawGridPath(gridDomainsFor([paper],[regions],state.gridExtended),preview(),{stroke:'#7c3aed','stroke-width':1,'stroke-opacity':.6,'stroke-dasharray':'3 3','data-paper-grid-preview':'true'});
 }
 let optionsPaper=null,optionsGrid=null,optionsTool=null;
 export function renderPaperOptions(force=false){
@@ -152,6 +156,10 @@ export function renderPaperOptions(force=false){
  if(!active){optionsTool=null;return;}
  $('paperRectOptions').hidden=state.tool!=='paperRect';
  const b=paperBounds(state.paper),k=state.grid/SIZE;
+ if($('unifyPaperGrid')){
+  const set=state.paperGrids[state.activePaperIndex];
+  $('unifyPaperGrid').hidden=state.gridMode!=='paper'||(set.length===1&&!set[0].mask);
+ }
  if($('paperPieceCount'))$('paperPieceCount').textContent='用紙 '+(state.activePaperIndex+1)+' / '+state.papers.length+' 枚';
  if($('paperSplitOptions'))$('paperSplitOptions').hidden=state.tool!=='paperSplit';
  if($('resetPaper'))$('resetPaper').hidden=['paperSelect','paperMove','paperSplit','paperJoin'].includes(state.tool);

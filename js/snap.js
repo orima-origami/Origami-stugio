@@ -1,7 +1,9 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state} from './state.js?v=2.6.5';
-import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,gridBounds,gridAreaContains,contentBounds,validWorkPoint,workPaper} from './geometry.js?v=2.6.5';
+import {state,currentGridDomains} from './state.js?v=2.6.6';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper} from './geometry.js?v=2.6.6';
+
+import {nearestDomainPoint,domainCrossings,domainContains,domainsAt} from './paper-grid.js?v=2.6.6';
 
 let cacheSource=null,cachePaper=null,cacheVertices=[];
 const priority={endpoint:0,intersection:0,corner:0,'grid-line':1,grid:2,line:3};
@@ -56,44 +58,13 @@ function nearest(raw,candidates,radius){
 // Grid snapping follows only the real reference grid (or its optional
 // extension). In an enlarged blank margin never clamp to a fabricated grid.
 function gridPoint(raw){
- const step=SIZE/state.grid,b=gridBounds(state.allowOutside?state.papers:state.paper,state.gridExtended);
- if(b.x0>b.x1||b.y0>b.y1)return null;
- const x0=Math.ceil((b.x0-EPS)/step),x1=Math.floor((b.x1+EPS)/step),y0=Math.ceil((b.y0-EPS)/step),y1=Math.floor((b.y1+EPS)/step);
- if(x0>x1||y0>y1)return null;
- const ix=Math.max(x0,Math.min(x1,Math.round(raw.x/step))),iy=Math.max(y0,Math.min(y1,Math.round(raw.y/step)));
- const rounded=pt(ix*step,iy*step);
- if(gridAreaContains(rounded,state.gridExtended,state.allowOutside?state.papers:state.paper))return candidate(rounded,'grid');
- let best=null,bestDist=Infinity;
- // The clipped polygon may remove the closest lattice point. Search the
- // immediate neighboring lattice instead; no phantom off-paper snap.
- for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
-  const x=ix+dx,y=iy+dy;
-  if(x<x0||x>x1||y<y0||y>y1)continue;
-  const p=pt(x*step,y*step);
-  if(!gridAreaContains(p,state.gridExtended,state.allowOutside?state.papers:state.paper))continue;
-  const d=dist(raw,p);
-  if(d<bestDist-EPS){best=candidate(p,'grid');bestDist=d;}
- }
- return best;
+ const domains=currentGridDomains(),local=state.gridAlways?domainsAt(raw,domains):[];
+ // A narrow piece with no lattice point must not jump into a distant
+ // neighboring sheet simply because "always grid" is enabled.
+ return nearestDomainPoint(raw,local.length?local:domains,state.grid);
 }
-// Calculate only real grid crossings near the projected cursor.
-function gridCrossings(l,p,radius){
- const d=sub(l.b,l.a),step=SIZE/state.grid,cs=[],b=gridBounds(state.allowOutside?state.papers:state.paper,state.gridExtended);
- if(b.x0>b.x1||b.y0>b.y1)return cs;
- for(const k of ['x','y']){
-  if(Math.abs(d[k])<EPS)continue;
-  const min=Math.max(Math.ceil((b[k+'0']-EPS)/step),Math.ceil((p[k]-radius-EPS)/step));
-  const max=Math.min(Math.floor((b[k+'1']+EPS)/step),Math.floor((p[k]+radius+EPS)/step));
-  for(let i=min;i<=max;i++){
-   const t=(i*step-l.a[k])/d[k];
-   if(t>=-1e-9&&t<=1+1e-9){
-    const q=lerp(l.a,l.b,Math.max(0,Math.min(1,t)));
-    if(gridAreaContains(q,state.gridExtended,state.allowOutside?state.papers:state.paper))cs.push(candidate(q,'grid-line'));
-   }
-  }
- }
- return cs;
-}
+const inGrid=p=>domainContains(p,currentGridDomains());
+function gridCrossings(l,p,radius){return domainCrossings(l,p,radius,currentGridDomains(),state.grid);}
 export function snapOnLineInfo(raw,l){
   const p=project(raw,l);
   if(!state.snap)return {p,kind:'free'};
@@ -148,12 +119,12 @@ export function snapPointInfo(raw,{source=state.lines,preferGrid=false}={}){
   const exact=nearest(raw,cs,radius);
   if(exact)return exact;
   // Always-grid translation does not fall back to an arbitrary projection.
-  if(preferGrid&&grid&&state.gridAlways&&gridAreaContains(raw,state.gridExtended,state.allowOutside?state.papers:state.paper))return grid;
+  if(preferGrid&&grid&&state.gridAlways&&inGrid(raw))return grid;
   const projection=nearest(raw,projections,radius);
   if(projection)return projection;
   // Preserve V2.0 grid workflow: when grid snapping is enabled,
   // even a tap far from a grid point goes to the nearest grid point.
-  return grid&&state.gridAlways&&gridAreaContains(raw,state.gridExtended,state.allowOutside?state.papers:state.paper)?grid:{p:bound(raw,area),kind:'free'};
+  return grid&&state.gridAlways&&inGrid(raw)?grid:{p:bound(raw,area),kind:'free'};
 }
 export function snapPoint(raw,options){
   const result=snapPointInfo(raw,options);state.snapTarget=result;return result.p;
@@ -213,7 +184,7 @@ export function translationSnap(context,rawOffset){
   if(!state.snap||!inside(desired,workPaper(state.allowOutside)))return {offset,snap};
   const radius=snapRadius();
   const grid=state.snapGrid?gridPoint(desired):null;
-  const gridActive=!!grid&&(state.gridAlways&&gridAreaContains(desired,state.gridExtended,state.allowOutside?state.papers:state.paper)||dist(grid.p,desired)<=radius);
+  const gridActive=!!grid&&(state.gridAlways&&inGrid(desired)||dist(grid.p,desired)<=radius);
   if(gridActive){offset=sub(grid.p,anchor);snap=grid;}
   if(!state.snapLines&&!state.snapVertices)return {offset,snap};
   if(state.snapLines&&!context.lineQuery){
@@ -226,8 +197,7 @@ export function translationSnap(context,rawOffset){
     context.vertexQuery=snapBins(vertexData(targets),v=>({x0:v.p.x,x1:v.p.x,y0:v.p.y,y1:v.p.y}));
   }
   let bestVertex=null,bestLine=null;
-  const step=SIZE/state.grid;
-  const onAxis=n=>Math.abs(n-Math.round(n/step)*step)<=EPS;
+
   const betterLine=(old,next)=>!old||next.rank<old.rank||
     (next.rank===old.rank&&better(old,next));
   // Distance to the user's unconstrained drag determines which existing
@@ -265,20 +235,19 @@ export function translationSnap(context,rawOffset){
         for(const c of crossings){
           const rawDistance=dist(rawPoint,c.p),gridDistance=dist(gridFeature,c.p);
           if(rawDistance>radius+EPS&&gridDistance>radius+EPS)continue;
-          const xGrid=onAxis(c.p.x),yGrid=onAxis(c.p.y);
+          const {x:xGrid,y:yGrid,both,aligned}=c.gridAxes;
           // A horizontal-only selection must not be pulled off its row
           // by the vertical-grid crossing of a slanted target, and vice
           // versa. Parallel off-grid lines intentionally allow alignment
           // to their fixed coordinate (the other axis remains on-grid).
           const diagonal=Math.abs(l.a.x-l.b.x)>=EPS&&Math.abs(l.a.y-l.b.y)>=EPS;
-          if(state.gridAlways&&diagonal&&
+          if(aligned&&state.gridAlways&&diagonal&&
             ((context.horizontalOnly&&!yGrid)||(context.verticalOnly&&!xGrid)))continue;
           // True lattice intersections win over single-axis crossings.
           // For horizontal/vertical sources, keep their row/column if
           // there is a suitable crossing. For mixed/diagonal selections
           // the closest of equally valid crossings wins.
-          const rank=xGrid&&yGrid?0:1+
-            Number(context.horizontal&&!yGrid)+Number(context.vertical&&!xGrid);
+          const rank=both?0:1+(aligned?Number(context.horizontal&&!yGrid)+Number(context.vertical&&!xGrid):0);
           const next={rank,d:rawDistance,correction:gridDistance,offset:sub(c.p,feature),snap:c};
           if(betterLine(bestLine,next))bestLine=next;
         }

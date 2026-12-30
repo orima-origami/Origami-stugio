@@ -1,9 +1,10 @@
-// Atomic convex-piece operations. Coordinates remain in the global reference
-// grid and each piece has its own exterior. Touching pieces are independent
+// Atomic convex-piece operations. Geometry remains in world coordinates;
+// material grid frames travel with each piece. Touching pieces are independent
 // until a successful full-edge join.
-import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint} from './geometry.js?v=2.6.5';
-import {overlapLength} from './topology.js?v=2.6.5';
-import {planMirrorPlacement} from './edit-transform.js?v=2.6.5';
+import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint} from './geometry.js?v=2.6.6';
+import {overlapLength} from './topology.js?v=2.6.6';
+import {planMirrorPlacement} from './edit-transform.js?v=2.6.6';
+import {defaultPaperGrids,normalizePaperGrids,restrictGrids,rigidGrids,joinedGrids} from './paper-grid.js?v=2.6.6';
 const fail=reason=>({ok:false,reason});
 const edge=(paper,index)=>({a:paper[index],b:paper[(index+1)%paper.length]});
 function pushPoint(points,p){if(!points.length||dist(points.at(-1),p)>EPS)points.push(p);}
@@ -17,7 +18,7 @@ function half(paper,origin,dir,sign){
  if(out.length>1&&dist(out[0],out.at(-1))<=EPS)out.pop();
  return normalizePaper(out);
 }
-export function splitPiece(papers,lines,index,a,b){
+export function splitPiece(papers,lines,index,a,b,{grids=defaultPaperGrids(papers)}={}){
  if(papers.length>=MAX_PAPERS)return fail('limit');
  const sheet=papers[index];if(!validWorkPoint(a)||!validWorkPoint(b))return fail('cut');const dir=unit(sub(b,a));
  if(!sheet||!dir)return fail('cut');
@@ -26,7 +27,9 @@ export function splitPiece(papers,lines,index,a,b){
  const next=[...papers.slice(0,index),one,two,...papers.slice(index+1)];
  if(!normalizePapers(next))return fail('shape');
  const nextLines=lines.flatMap(l=>{const p=intersection(l,cut);return p?segments(l,[param(p,l)]):[l];});
- return {ok:true,papers:next,lines:nextLines,index,cut};
+ const nextGrids=normalizePaperGrids([...grids.slice(0,index),restrictGrids(grids[index],one),restrictGrids(grids[index],two),...grids.slice(index+1)],next);
+ if(!nextGrids)return fail('gridLimit');
+ return {ok:true,papers:next,lines:nextLines,index,cut,grids:nextGrids};
 }
 // Partition each crease at actual boundaries, transporting only the
 // portion on the selected piece. A shared boundary crease is retained on
@@ -52,16 +55,18 @@ function transportLines(papers,lines,index,convert,autoSplit){
  const r=planMirrorPlacement(stationary,moving,{allowOutside:true,autoSplit});
  return r.ok?{ok:true,lines:r.lines,placed:moving}:fail('conflict');
 }
-export function movePiece(papers,lines,index,offset,{autoSplit=false}={}){
+export function movePiece(papers,lines,index,offset,{autoSplit=false,grids=defaultPaperGrids(papers)}={}){
  if(!papers[index]||!offset||(!Number.isFinite(offset.x)||!Number.isFinite(offset.y))||dist(offset,pt(0,0))<=EPS)return fail('noop');
  const convert=p=>add(p,offset),moved=papers[index].map(convert);
  const next=papers.map((p,i)=>i===index?moved:p);
  if(!normalizePapers(next))return fail('overlap');
  const r=transportLines(papers,lines,index,convert,autoSplit);
- return r.ok?{...r,papers:next,index}:r;
+ if(!r.ok)return r;
+ const nextGrids=normalizePaperGrids(grids.map((set,i)=>i===index?rigidGrids(set,papers[index],convert,0):set),next);
+ return nextGrids?{...r,papers:next,index,grids:nextGrids}:fail('gridLimit');
 }
 // Full equal-length edges, opposing directions: rigid transform, no scaling.
-export function joinPieces(papers,lines,target,source,{autoSplit=false}={}){
+export function joinPieces(papers,lines,target,source,{autoSplit=false,grids=defaultPaperGrids(papers)}={}){
  if(!target||!source||target.piece===source.piece||!papers[target.piece]||!papers[source.piece])return fail('join');
  const fixed=papers[target.piece],move=papers[source.piece],a=edge(fixed,target.edge),b=edge(move,source.edge);
  if(!a.a||!b.a||Math.abs(dist(a.a,a.b)-dist(b.a,b.b))>EPS)return fail('length');
@@ -79,5 +84,9 @@ export function joinPieces(papers,lines,target,source,{autoSplit=false}={}){
  if(!normalizePapers(next))return fail('overlap');
  const r=transportLines(papers,lines,source.piece,convert,autoSplit);
  if(!r.ok)return r;
- return {...r,papers:next,index:target.piece-(source.piece<target.piece?1:0)};
+ const movingGrids=rigidGrids(grids[source.piece],move,convert,Math.atan2(cross(u,v),dot(u,v)));
+ const mergedGrids=joinedGrids(grids[target.piece],fixed,movingGrids,moved);
+ const nextGrids=normalizePaperGrids(grids.flatMap((set,i)=>i===source.piece?[]:i===target.piece?[mergedGrids]:[set]),next);
+ if(!nextGrids)return fail('gridLimit');
+ return {...r,papers:next,grids:nextGrids,index:target.piece-(source.piece<target.piece?1:0),moved,movingGrids};
 }
