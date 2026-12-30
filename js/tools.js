@@ -1,22 +1,22 @@
-import {state,copy,replaceLines,selectedLines,currentGridDomains} from './state.js?v=2.6.11';
-import * as g from './geometry.js?v=2.6.11';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.11';
-import {isMultiTool} from './multidivision.js?v=2.6.11';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.11';
-import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.11';
-import * as v from './view.js?v=2.6.11';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.11';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.11';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.11';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.6.11';
+import {state,copy,replaceLines,selectedLines,currentGridDomains} from './state.js?v=2.6.12';
+import * as g from './geometry.js?v=2.6.12';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.12';
+import {isMultiTool} from './multidivision.js?v=2.6.12';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.12';
+import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.12';
+import * as v from './view.js?v=2.6.12';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.12';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.12';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.12';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.6.12';
 const workArea=()=>g.workPaper(state.allowOutside);
 const inside=p=>g.inside(p,workArea());
 const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
 const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.6.11';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.6.11';
-import {nearestDomainAxis} from './paper-grid.js?v=2.6.11';
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.6.12';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.6.12';
+import {nearestDomainAxis} from './paper-grid.js?v=2.6.12';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -269,8 +269,38 @@ export function enterEditMove(message=''){
  v.renderUI();
  status((message?message+'。':'')+operationHint());
 }
-export function openEditGroup(){
- if(!persistentTool(state.tool))enterEditMove();
+// Determine the owning list, including edit actions whose buttons are
+// data-action rather than data-tool. Single selection is globally available.
+export function toolGroup(tool){
+ if(['draw','extend'].includes(tool))return 'draw';
+ if(['divide','ratio','split'].includes(tool))return 'divide';
+ if(constructionTools.includes(tool))return 'geometry';
+ if(['multi','typeSelect','chain'].includes(tool))return 'select';
+ if(isEditTool(tool))return 'edit';
+ if(isPaperTool(tool))return 'paper';
+ if(tool==='pan')return 'view';
+ return null;
+}
+export function switchToolGroup(group){
+ const tool=state.tool,owner=toolGroup(tool);
+ // Explicit return to drawing always cancels selection and pending work.
+ if(group==='draw'){cancel();setTool('draw');return;}
+ // Editing inherits selected lines from every selection mode, including
+ // multiple selection. No previous edit stays armed in another category.
+ if(group==='edit'){
+  if(owner==='edit')return;
+  enterEditMove();return;
+ }
+ // Multi-selection is the sole category-independent persistent mode.
+ if(tool==='multi')return;
+ if(group==='paper'){
+  if(owner==='paper')return;
+  setTool('paperMove');return;
+ }
+ // Closing a category ends its active tool; categories without a
+ // designated default return to globally available single selection.
+ if(owner!==null&&owner!==group){cancel();setTool('select');return;}
+ if(tool==='select'&&['geometry','divide'].includes(group)&&state.selected.size)cancel();
 }
 export function resumeAfterReset(resetMove=false){
  // History/document replacement invalidates every old edit source.

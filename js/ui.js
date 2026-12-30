@@ -17,8 +17,9 @@ export const rangeHitLabels={contain:'完全包含',cross:'交差'};
 export const rangeModeLabels={replace:'置換',add:'追加',subtract:'除外'};
 export const rangeHint=(hit,mode)=>rangeHitLabels[hit]+'・'+rangeModeLabels[mode]+'：範囲をドラッグ';
 export function status(s){$('status').textContent=s;$('toolHint').textContent=s;}
-// Show/hide panels without changing the active tool or its pending work.
-export function bindPanels(onResize,onOpenGroup=()=>{},onGroupChange=()=>{}){
+// A category change delegates tool lifetime to the category controller.
+// Hiding the overall sidebar is only a layout choice.
+export function bindPanels(onResize,onGroupChange=()=>{}){
  for(const b of document.querySelectorAll('[data-group]')){
   const p=document.querySelector('[data-panel="'+b.dataset.group+'"]');
   b.setAttribute('aria-expanded',String(!p.hidden));
@@ -27,8 +28,7 @@ export function bindPanels(onResize,onOpenGroup=()=>{},onGroupChange=()=>{}){
    for(const el of document.querySelectorAll('[data-panel]'))el.hidden=true;
    for(const el of document.querySelectorAll('[data-group]'))el.setAttribute('aria-expanded','false');
    p.hidden=!opening;b.setAttribute('aria-expanded',String(opening));
-   if(opening)onOpenGroup(b.dataset.group);
-   onGroupChange();
+   onGroupChange(opening?b.dataset.group:null);
   };
  }
  const tools=$('tools'),settings=$('settings'),focus=$('focusToggle');
