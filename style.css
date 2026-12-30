@@ -143,3 +143,6 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid
 .paperChooser{padding:5px 3px 3px;min-width:0}.paperChooser label{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}.paperChooser select{width:100%;min-height:42px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 3px;font-size:14px;}
 
 #result{white-space:pre-line}
+
+/* Scroll the expanded file menu on a compact iPad/split-screen viewport. */
+.menu{max-height:calc(100dvh - 75px);overflow-y:auto;overscroll-behavior:contain}
