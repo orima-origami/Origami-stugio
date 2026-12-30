@@ -1,6 +1,6 @@
 // Pure geometric transforms and atomic placement. Never clamp before validating.
-import {SIZE,EPS,pt,add,sub,mul,dist,inside,line,rotate,reflect,sameLine,param,clamp,lerp,gridBounds,gridSegment,lineDist,workPaper} from './geometry.js?v=2.6.3.1';
-import {prepareGeometryEdit,prepareOverwrite,samePattern,overlapLength} from './topology.js?v=2.6.3.1';
+import {SIZE,EPS,pt,add,sub,mul,dist,inside,line,rotate,reflect,sameLine,param,clamp,lerp,gridBounds,gridSegments,lineDist,workPaper} from './geometry.js?v=2.6.4';
+import {prepareGeometryEdit,prepareOverwrite,samePattern,overlapLength} from './topology.js?v=2.6.4';
 export const EDIT_TOOLS=['copy','move','mirror','rotate','rotateMove'];
 export const MAX_COPIES=36;
 export function gridOffset(x,y,grid){
@@ -74,8 +74,7 @@ export function nearestGridAxis(raw,grid,zoom,orientation='both',extended=false)
   const lo=Math.ceil((bounds[k+'0']-EPS)/step),hi=Math.floor((bounds[k+'1']+EPS)/step);
   if(lo>hi)continue;
   const i=clamp(Math.round(raw[k]/step),lo,hi);
-  const axis=gridSegment(k,i*step,extended);
-  if(axis)options.push({axis,d:lineDist(raw,axis)});
+  for(const axis of gridSegments(k,i*step,extended))options.push({axis,d:lineDist(raw,axis)});
  }
  const best=options.reduce((a,b)=>!a||b.d<a.d-EPS?b:a,null);
  return best&&best.d<limit?best.axis:null;

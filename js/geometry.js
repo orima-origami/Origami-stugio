@@ -12,7 +12,7 @@ export const MAX_WORK_COORD=MAX_PAPER_COORD;
 export const workRect=Object.freeze(rectPaper(-MAX_WORK_COORD,-MAX_WORK_COORD,MAX_WORK_COORD,MAX_WORK_COORD).map(Object.freeze));
 export const validWorkPoint=p=>!!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<=MAX_WORK_COORD+EPS&&Math.abs(p.y)<=MAX_WORK_COORD+EPS;
 export const workPaper=(outside=false)=>outside?workRect:activePaper;
-export function contentBounds(lines,paper=activePaper){
+export function contentBounds(lines,paper=activePapers){
  const b=paperBounds(paper);
  for(const l of lines)for(const p of [l.a,l.b]){
   b.x0=Math.min(b.x0,p.x);b.x1=Math.max(b.x1,p.x);b.y0=Math.min(b.y0,p.y);b.y1=Math.max(b.y1,p.y);
@@ -20,10 +20,16 @@ export function contentBounds(lines,paper=activePaper){
  return b;
 }
 const defaultPaper=Object.freeze(rectPaper().map(Object.freeze));
-let activePaper=defaultPaper;
+let activePaper=defaultPaper,activePapers=Object.freeze([defaultPaper]),activeIndex=0;
+export const MAX_PAPERS=16;
+export const getPapers=()=>activePapers;
+export const getPaperIndex=()=>activeIndex;
+export const asPapers=paper=>Array.isArray(paper?.[0])?paper:[paper];
+export function selectPaperIndex(index){if(!Number.isInteger(index)||index<0||index>=activePapers.length)return false;activeIndex=index;activePaper=activePapers[index];return true;}
 export const getPaper=()=>activePaper;
 export const signedArea=paper=>paper.reduce((sum,p,i)=>sum+cross(p,paper[(i+1)%paper.length]),0)/2;
-export function paperBounds(paper=activePaper){
+export function paperBounds(paper=activePapers){
+ paper=asPapers(paper).flat();
  const xs=paper.map(p=>p.x),ys=paper.map(p=>p.y);
  return {x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)};
 }
@@ -45,11 +51,29 @@ export function normalizePaper(raw){
  }
  return paper;
 }
-export function setPaper(raw){
- const paper=normalizePaper(raw);
- if(!paper)throw Error('用紙の外周が不正です');
- activePaper=Object.freeze(paper.map(Object.freeze));return activePaper;
+// Convex separating-axis test: contact along an edge or point is allowed.
+export function papersOverlap(a,b){
+ for(const p of [a,b])for(let i=0;i<p.length;i++){
+  const n=unit(normal(sub(p[(i+1)%p.length],p[i])));if(!n)continue;
+  const aa=a.map(x=>dot(x,n)),bb=b.map(x=>dot(x,n));
+  if(Math.min(Math.max(...aa),Math.max(...bb))-Math.max(Math.min(...aa),Math.min(...bb))<=EPS)return false;
+ }
+ return true;
 }
+export function normalizePapers(raw){
+ if(!Array.isArray(raw)||raw.length<1||raw.length>MAX_PAPERS)return null;
+ if(raw.some(p=>!Array.isArray(p)))return null;
+ const papers=raw.map(normalizePaper);if(papers.some(p=>!p))return null;
+ for(let i=0;i<papers.length;i++)for(let j=0;j<i;j++)if(papersOverlap(papers[i],papers[j]))return null;
+ return papers;
+}
+export function setPapers(raw,index=0){
+ const papers=normalizePapers(raw);if(!papers||!Number.isInteger(index)||index<0||index>=papers.length)throw Error('用紙の外周・重複・選択が不正です');
+ activePapers=Object.freeze(papers.map(p=>Object.freeze(p.map(Object.freeze))));
+ selectPaperIndex(index);return activePapers;
+}
+export function setPaper(raw){return setPapers([raw===undefined?rectPaper():raw])[0];}
+export function samePapers(a,b){return a===b||a.length===b.length&&a.every((p,i)=>samePaper(p,b[i]));}
 export function samePaper(a,b){
  return a===b||a.length===b.length&&a.every((p,i)=>dist(p,b[i])<EPS);
 }
@@ -59,7 +83,8 @@ export function paperCenter(paper=activePaper){
  for(let i=0;i<paper.length;i++){const a=paper[i],b=paper[(i+1)%paper.length],k=cross(a,b);area+=k;x+=(a.x+b.x)*k;y+=(a.y+b.y)*k;}
  return pt(x/(3*area),y/(3*area));
 }
-export function inside(p,paper=activePaper,tolerance=EPS){
+export function inside(p,paper=activePapers,tolerance=EPS){
+ if(Array.isArray(paper?.[0]))return paper.some(q=>inside(p,q,tolerance));
  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return false;
  for(let i=0;i<paper.length;i++){
   const a=paper[i],d=sub(paper[(i+1)%paper.length],a);
@@ -67,9 +92,9 @@ export function inside(p,paper=activePaper,tolerance=EPS){
  }
  return true;
 }
-export function boundary(paper=activePaper){return paper.map((a,i)=>({a,b:paper[(i+1)%paper.length],type:'B'}));}
-export function onBoundary(p,paper=activePaper){return boundary(paper).some(l=>lineDist(p,l)<=EPS);}
-export function bound(p,paper=activePaper){
+export function boundary(paper=activePapers){return asPapers(paper).flatMap(q=>q.map((a,i)=>({a,b:q[(i+1)%q.length],type:'B'})));}
+export function onBoundary(p,paper=activePapers){return boundary(paper).some(l=>lineDist(p,l)<=EPS);}
+export function bound(p,paper=activePapers){
  if(inside(p,paper,0))return pt(p.x,p.y);
  let best=null,d=Infinity;
  for(const edge of boundary(paper)){const q=project(p,edge),n=dist(p,q);if(n<d){best=q;d=n;}}
@@ -92,13 +117,14 @@ export function movePaperEdge(paper,index,offset){
  return paper.map((p,i)=>i===index||i===(index+1)%paper.length?add(p,mul(n,offset)):p);
 }
 // The grid is a fixed coordinate system, independent of the sheet.
-export function gridBounds(paper=activePaper,extended=false){
+export function gridBounds(paper=activePapers,extended=false){
  const b=paperBounds(paper);
  return extended?b:{x0:Math.max(0,b.x0),x1:Math.min(SIZE,b.x1),y0:Math.max(0,b.y0),y1:Math.min(SIZE,b.y1)};
 }
-export function gridAreaContains(p,extended=false,paper=activePaper){
+export function gridAreaContains(p,extended=false,paper=activePapers){
  return inside(p,paper)&&(extended||p.x>=-EPS&&p.x<=SIZE+EPS&&p.y>=-EPS&&p.y<=SIZE+EPS);
 }
+export function gridSegments(axis,value,extended=false,paper=activePapers){return asPapers(paper).map(p=>gridSegment(axis,value,extended,p)).filter(Boolean);}
 export function gridSegment(axis,value,extended=false,paper=activePaper){
  const b=gridBounds(paper,extended);
  if(b.x0>b.x1||b.y0>b.y1)return null;
@@ -142,5 +168,7 @@ export function rotate(p,c,degrees){const a=degrees*Math.PI/180,d=sub(p,c);retur
 export function splitParams(l,source,index=-1){const ts=[];const push=p=>{if(p&&lineDist(p,l)<EPS){const t=param(p,l);if(t>0&&t<1)ts.push(t);}};source.forEach((m,i)=>{if(i!==index){push(intersection(l,m));push(m.a);push(m.b);}});return ts;}
 export function segments(l,ts,paper){const length=dist(l.a,l.b);if(length<EPS)return [];const sorted=[0,...ts.filter(t=>Number.isFinite(t)&&t>0&&t<1),1].sort((a,b)=>a-b);const keep=[0];for(const t of sorted.slice(1,-1))if((t-keep.at(-1))*length>EPS&&(1-t)*length>EPS)keep.push(t);keep.push(1);return keep.slice(1).map((t,i)=>line(lerp(l.a,l.b,keep[i]),lerp(l.a,l.b,t),l.type,paper));}
 export function splitAll(source,paper){const result=[];source.forEach((l,i)=>segments(l,splitParams(l,source,i),paper).forEach(s=>{if(!result.some(m=>m.type===s.type&&sameLine(m,s)))result.push(s);}));return result;}
-export function graph(source,{aux=false,border=false,paper=activePaper}={}){const all=splitAll([...source.filter(l=>aux||l.type!=='U').map(l=>clipSegment(l,paper)).filter(Boolean),...(border?boundary(paper):[])]);const points=[],edges=[];const id=p=>{let i=points.findIndex(q=>equal(p,q));if(i<0){i=points.length;points.push(p);}return i;};for(const l of all){const a=id(l.a),b=id(l.b);if(a===b)continue;const e=edges.find(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a));if(e){if(l.type==='B'||e.type==='B'){e.type='B';e.conflict=false;}else if(e.type!==l.type)e.conflict=true;}else edges.push({a,b,type:l.type,conflict:false});}return{points,edges};}
-export function checkTheorem(source,mode){const g=graph(source);const bad=[],checked=[];for(let i=0;i<g.points.length;i++){const p=g.points[i];if(onBoundary(p))continue;const es=g.edges.filter(e=>e.a===i||e.b===i);if(!es.length)continue;checked.push(p);let valid=false;if(mode==='M'){valid=Math.abs(es.filter(e=>e.type==='M').length-es.filter(e=>e.type==='V').length)===2;}else if(es.length%2===0){const angles=es.map(e=>{const q=sub(g.points[e.a===i?e.b:e.a],p);return Math.atan2(q.y,q.x);}).sort((a,b)=>a-b);let sum=0;for(let j=0;j<angles.length;j+=2)sum+=angles[j+1]-angles[j];valid=Math.abs(sum-Math.PI)<1e-4;}if(!valid)bad.push(p);}return{bad,checked,conflict:g.edges.some(e=>e.conflict)};}
+export function graph(source,{aux=false,border=false,paper=activePapers}={}){
+ if(Array.isArray(paper?.[0])){const points=[],edges=[];for(const sheet of paper){const g=graph(source,{aux,border,paper:sheet}),offset=points.length;points.push(...g.points);edges.push(...g.edges.map(e=>({...e,a:e.a+offset,b:e.b+offset})));}return{points,edges};}
+const all=splitAll([...source.filter(l=>aux||l.type!=='U').map(l=>clipSegment(l,paper)).filter(Boolean),...(border?boundary(paper):[])]);const points=[],edges=[];const id=p=>{let i=points.findIndex(q=>equal(p,q));if(i<0){i=points.length;points.push(p);}return i;};for(const l of all){const a=id(l.a),b=id(l.b);if(a===b)continue;const e=edges.find(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a));if(e){if(l.type==='B'||e.type==='B'){e.type='B';e.conflict=false;}else if(e.type!==l.type)e.conflict=true;}else edges.push({a,b,type:l.type,conflict:false});}return{points,edges};}
+export function checkTheorem(source,mode,paper=activePapers){if(Array.isArray(paper?.[0])){const results=paper.map(q=>checkTheorem(source,mode,q));return{bad:results.flatMap(r=>r.bad),checked:results.flatMap(r=>r.checked),conflict:results.some(r=>r.conflict)};}const g=graph(source,{paper});const bad=[],checked=[];for(let i=0;i<g.points.length;i++){const p=g.points[i];if(onBoundary(p,paper))continue;const es=g.edges.filter(e=>e.a===i||e.b===i);if(!es.length)continue;checked.push(p);let valid=false;if(mode==='M'){valid=Math.abs(es.filter(e=>e.type==='M').length-es.filter(e=>e.type==='V').length)===2;}else if(es.length%2===0){const angles=es.map(e=>{const q=sub(g.points[e.a===i?e.b:e.a],p);return Math.atan2(q.y,q.x);}).sort((a,b)=>a-b);let sum=0;for(let j=0;j<angles.length;j+=2)sum+=angles[j+1]-angles[j];valid=Math.abs(sum-Math.PI)<1e-4;}if(!valid)bad.push(p);}return{bad,checked,conflict:g.edges.some(e=>e.conflict)};}

@@ -1,11 +1,11 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.3.1';
-import {state,selectedLines} from './state.js?v=2.6.3.1';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,gridBounds,gridSegment,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.3.1';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.3.1';
-import {$,labels,rangeSelectionActive,editSourceSelecting,isPaperTool} from './ui.js?v=2.6.3.1';
-import {vertexData} from './snap.js?v=2.6.3.1';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.3.1';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.3.1';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.4';
+import {state,selectedLines} from './state.js?v=2.6.4';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,gridBounds,gridSegments,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.4';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.4';
+import {$,labels,rangeSelectionActive,editSourceSelecting,isPaperTool} from './ui.js?v=2.6.4';
+import {vertexData} from './snap.js?v=2.6.4';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.4';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.4';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -92,8 +92,8 @@ export function renderSnapTarget(){
 }
 let lastVertexSource=null,lastVertexZoom=null,lastVertexVisibility=null,lastVertexPaper=null;
 export function renderVertices(){
-  if(lastVertexSource===state.lines&&lastVertexZoom===state.zoom&&lastVertexVisibility===state.showVertices&&lastVertexPaper===state.paper)return;
-  lastVertexSource=state.lines;lastVertexZoom=state.zoom;lastVertexVisibility=state.showVertices;lastVertexPaper=state.paper;
+  if(lastVertexSource===state.lines&&lastVertexZoom===state.zoom&&lastVertexVisibility===state.showVertices&&lastVertexPaper===state.papers)return;
+  lastVertexSource=state.lines;lastVertexZoom=state.zoom;lastVertexVisibility=state.showVertices;lastVertexPaper=state.papers;
   const group=$('vertices');group.replaceChildren();$('vertexLegend').hidden=!state.showVertices;
   if(!state.showVertices)return;
   // One path per category instead of thousands of individual DOM nodes.
@@ -115,12 +115,18 @@ export function lengthLabel(a,b){label(pt((a.x+b.x)/2+10/state.zoom,(a.y+b.y)/2-
 export const paperPoints=paper=>paper.map(p=>p.x+','+p.y).join(' ');
 let renderedPaper=null,renderedLines=null;
 export function renderPaper(){
- if(renderedPaper===state.paper&&renderedLines===state.lines)return;
- const changed=renderedPaper!==state.paper;renderedPaper=state.paper;renderedLines=state.lines;
+ if(renderedPaper===state.papers&&renderedLines===state.lines)return;
+ const changed=renderedPaper!==state.papers;renderedPaper=state.papers;renderedLines=state.lines;
  if(changed){
- const points=paperPoints(state.paper);
+ const points=paperPoints(state.papers[0]);
  $('paper').setAttribute('points',points);
  if($('paperOutline'))$('paperOutline').setAttribute('points',points);
+ const fills=$('otherPapers'),outlines=$('otherOutlines');
+ fills?.replaceChildren();outlines?.replaceChildren();
+ for(const paper of state.papers.slice(1)){
+  el('polygon',{points:paperPoints(paper),fill:'#fff'},fills);
+  el('polygon',{points:paperPoints(paper),fill:'none',stroke:'#222','stroke-width':1.3,'vector-effect':'non-scaling-stroke'},outlines);
+ }
  drawGrid();
  }
  // Preserve coordinates and zoom through edge/vertex edits. The percent
@@ -130,12 +136,11 @@ export function renderPaper(){
 }
 export function drawGrid(){
  const group=$('grid');group.replaceChildren();if(!state.showGrid)return;
- const step=SIZE/state.grid,b=gridBounds(state.paper,state.gridExtended);let d='';
+ const step=SIZE/state.grid,b=gridBounds(state.papers,state.gridExtended);let d='';
  for(const k of ['x','y']){
   const lo=Math.ceil((b[k+'0']-EPS)/step),hi=Math.floor((b[k+'1']+EPS)/step);
   for(let i=lo;i<=hi;i++){
-   const l=gridSegment(k,i*step,state.gridExtended);
-   if(l)d+='M'+l.a.x+' '+l.a.y+'L'+l.b.x+' '+l.b.y+' ';
+   for(const l of gridSegments(k,i*step,state.gridExtended))d+='M'+l.a.x+' '+l.a.y+'L'+l.b.x+' '+l.b.y+' ';
   }
  }
  if(d)el('path',{d,stroke:'#dcdfe3','stroke-width':.65,'vector-effect':'non-scaling-stroke',fill:'none'},group);
@@ -146,7 +151,10 @@ export function renderPaperOptions(force=false){
  const active=isPaperTool(state.tool);box.hidden=!active;
  if(!active){optionsTool=null;return;}
  $('paperRectOptions').hidden=state.tool!=='paperRect';
- const b=paperBounds(),k=state.grid/SIZE;
+ const b=paperBounds(state.paper),k=state.grid/SIZE;
+ if($('paperPieceCount'))$('paperPieceCount').textContent='用紙 '+(state.activePaperIndex+1)+' / '+state.papers.length+' 枚';
+ if($('paperSplitOptions'))$('paperSplitOptions').hidden=state.tool!=='paperSplit';
+ if($('resetPaper'))$('resetPaper').hidden=['paperSelect','paperMove','paperSplit','paperJoin'].includes(state.tool);
  $('paperDimensions').textContent='外接寸法：'+format((b.x1-b.x0)*k,4)+' × '+format((b.y1-b.y0)*k,4)+' grid ／ 頂点 '+state.paper.length;
  if(force||optionsPaper!==state.paper||optionsGrid!==state.grid||optionsTool!==state.tool){
   optionsPaper=state.paper;optionsGrid=state.grid;optionsTool=state.tool;
@@ -156,7 +164,14 @@ export function renderPaperOptions(force=false){
 export function renderPaperHandles(){
  const group=$('paperHandles');if(!group)return;
  group.replaceChildren();
- if(!isPaperTool(state.tool)||state.tool==='paperRect')return;
+ if(!isPaperTool(state.tool))return;
+ if(state.papers.length>1||['paperSelect','paperMove','paperSplit','paperJoin'].includes(state.tool)){
+  el('polygon',{points:paperPoints(state.paper),fill:'none',stroke:'#7c3aed','stroke-width':2,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},group);
+ }
+ if(state.tool==='paperJoin'&&state.pending?.joinTarget){
+  const t=state.pending.joinTarget,p=state.papers[t.piece];if(p)svgLine({a:p[t.edge],b:p[(t.edge+1)%p.length]},group,'#16a34a',4);
+ }
+ if(['paperRect','paperSelect','paperMove','paperSplit','paperJoin'].includes(state.tool))return;
  const z=Math.max(state.zoom,1e-9);
  for(let i=0;i<state.paper.length;i++){
   const p=state.paper[i],q=state.paper[(i+1)%state.paper.length];
