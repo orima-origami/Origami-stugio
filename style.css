@@ -131,3 +131,8 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid
  .quickView button{flex:1}
  #focusToggle{grid-area:focus;margin-left:0}
 }
+
+/* Paper editing: existing panel layout, numeric controls and precise handles. */
+.paperCoordinates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+#paperOptions button{width:100%;margin-bottom:5px}
+#paperDimensions{font-variant-numeric:tabular-nums;color:var(--text)}
