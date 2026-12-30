@@ -1,13 +1,13 @@
-import {state,history} from './state.js?v=2.6.7';
-import {checkTheorem} from './geometry.js?v=2.6.7';
-import {$,status,bindPanels,isPaperTool,longPressCopy} from './ui.js?v=2.6.7';
-import * as v from './view.js?v=2.6.7';
-import * as t from './tools.js?v=2.6.7';
-import {setMultiCount} from './multi-tool.js?v=2.6.7';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.6.7';
-import * as s from './storage.js?v=2.6.7';
-import {applyPaperRect,resetPaper,unifyPaperGrid} from './paper-tool.js?v=2.6.7';
-import {bindInput,inputStatus} from './input.js?v=2.6.7';
+import {state,history} from './state.js?v=2.6.9';
+import {checkTheorem} from './geometry.js?v=2.6.9';
+import {$,status,bindPanels,isPaperTool,longPressCopy} from './ui.js?v=2.6.9';
+import * as v from './view.js?v=2.6.9';
+import * as t from './tools.js?v=2.6.9';
+import {setMultiCount} from './multi-tool.js?v=2.6.9';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.6.9';
+import * as s from './storage.js?v=2.6.9';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform} from './paper-tool.js?v=2.6.9';
+import {bindInput,inputStatus} from './input.js?v=2.6.9';
 function theorem(mode){const r=checkTheorem(state.lines,mode);state.marks=r.bad.map(p=>({...p,color:mode==='M'?'#ff6600':'#9c36e0'}));v.render();$('result').textContent=r.conflict?'山谷の異なる折り線が重複しています':(mode==='M'?'前川定理':'川崎定理')+'：'+r.checked.length+'頂点、違反 '+r.bad.length+'箇所。'+(r.checked.length&&!r.bad.length?'局所条件を満たしています。':'');status($('result').textContent);}
 const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{state.marks=[];v.render();$('result').textContent='';},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:s.exportSVG,fold:s.exportFOLD,backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
@@ -23,6 +23,21 @@ if($('editReselect'))$('editReselect').onclick=t.reselectEditSource;
 if($('paperPlacementSnap')){
  $('paperPlacementSnap').value='step';$('paperPlacementSnap').onchange=()=>{state.rangeRevision++;cancelInputGesture();v.clearPreview();status('用紙の吸着基準を変更しました');};
 }
+if($('preservePaperShape'))$('preservePaperShape').onchange=()=>{
+ state.rangeRevision++;cancelInputGesture();state.preservePaperShape=$('preservePaperShape').checked;v.clearPreview();v.renderPaperOptions(true);v.renderPaperHandles();s.saveSettings();
+ status('用紙の形を維持：'+(state.preservePaperShape?'ON':'OFF'));
+};
+if($('paperScaleMethod')){
+ $('paperScaleMethod').value='edge';
+ $('paperScaleMethod').onchange=()=>{cancelInputGesture();state.pending=null;state.rangeRevision++;v.clearPreview();v.renderUI();status($('paperScaleMethod').value==='percent'?'倍率を入力してください':'基準の用紙の辺を指定してください');};
+}
+if($('paperJoinScale')){
+ $('paperJoinScale').checked=false;
+ $('paperJoinScale').onchange=()=>{state.rangeRevision++;cancelInputGesture();v.clearPreview();v.renderPaperHandles();status('辺の長さを合わせて接続：'+($('paperJoinScale').checked?'ON':'OFF'));};
+}
+for(const [name,tool] of [['paperScalePercent','paperScale'],['paperRotateAngle','paperRotate']])if($(name))$(name).oninput=()=>{if(state.tool!==tool)return;cancelInputGesture();previewPaperTransform();};
+if($('paperTransformPreview'))$('paperTransformPreview').onclick=()=>{cancelInputGesture();previewPaperTransform();};
+if($('paperTransformApply'))$('paperTransformApply').onclick=()=>{cancelInputGesture();applyPaperTransform();s.autoSave();};
 if($('paperSplitMethod'))$('paperSplitMethod').onchange=()=>{cancelInputGesture();state.pending=null;state.rangeRevision++;v.clearPreview();v.renderUI();status('分離の基準を変更しました');};
 if($('applyPaperRect'))$('applyPaperRect').onclick=()=>{cancelInputGesture();applyPaperRect();s.autoSave();};
 if($('resetPaper'))$('resetPaper').onclick=()=>{cancelInputGesture();resetPaper();s.autoSave();};
@@ -30,10 +45,10 @@ if($('allowOutside'))$('allowOutside').onchange=()=>{state.allowOutside=$('allow
 if($('unifyPaperGrid'))$('unifyPaperGrid').onclick=()=>{cancelInputGesture();unifyPaperGrid();s.autoSave();};
 if($('gridMode'))$('gridMode').onchange=()=>{
  state.gridMode=$('gridMode').value==='fixed'?'fixed':'paper';
- state.rangeRevision++;cancelInputGesture();v.drawGrid();v.renderPaperOptions(true);t.updateOperationOptions();s.autoSave();
+ state.rangeRevision++;cancelInputGesture();v.drawGrid();v.renderPaperOptions(true);v.renderPaperPlan();t.updateOperationOptions();s.autoSave();
  status('グリッド基準：'+(state.gridMode==='paper'?'用紙に追従':'固定（従来）'));
 };
-if($('gridExtended'))$('gridExtended').onchange=()=>{state.gridExtended=$('gridExtended').checked;state.rangeRevision++;cancelInputGesture();v.drawGrid();s.autoSave();};
+if($('gridExtended'))$('gridExtended').onchange=()=>{state.gridExtended=$('gridExtended').checked;state.rangeRevision++;cancelInputGesture();v.drawGrid();v.renderPaperPlan();s.autoSave();};
 if($('rotatePaperCenter'))$('rotatePaperCenter').onclick=t.rotateAboutPaperCenter;
 for(const b of document.querySelectorAll('[data-tool]'))b.onclick=()=>t.setTool(b.dataset.tool);
 for(const b of document.querySelectorAll('[data-attribute]'))b.onclick=()=>t.setAttribute(b.dataset.attribute);
@@ -45,8 +60,8 @@ if($('rangeExpand'))$('rangeExpand').onchange=()=>{t.setRangeExpand($('rangeExpa
 for(const b of document.querySelectorAll('[data-range-mode]'))b.onclick=()=>t.setRangeMode(b.dataset.rangeMode);
 for(const b of document.querySelectorAll('[data-select-type]'))b.onclick=()=>t.selectByAttribute(b.dataset.selectType);
 if($('chainSameType'))$('chainSameType').onchange=()=>{t.setChainSameType($('chainSameType').checked);s.saveSettings();};
-$('division').onchange=()=>{if(isPaperTool(state.tool)){state.rangeRevision++;cancelInputGesture();}state.grid=Math.max(1,Math.min(128,Math.round(Number($('division').value)||16)));$('division').value=state.grid;v.clearPreview();v.drawGrid();v.renderMeasurements();v.renderPaperOptions(true);t.updateOperationOptions();s.autoSave();};
-for(const [id,key] of [['showGrid','showGrid'],['snap','snap'],['showMeasure','measure'],['showDimensions','dimensions'],['showExact','exact']])$(id).onchange=()=>{if(longPressCopy(state.tool)||(isPaperTool(state.tool)&&id==='snap')){state.rangeRevision++;cancelInputGesture();}state[key]=$(id).checked;v.clearPreview();v.drawGrid();v.renderMeasurements();s.syncSnapControls();if(id==='showGrid'&&state.tool==='mirror')t.updateOperationOptions();s.autoSave();s.saveSettings();};
+$('division').onchange=()=>{if(isPaperTool(state.tool)){state.rangeRevision++;cancelInputGesture();}state.grid=Math.max(1,Math.min(128,Math.round(Number($('division').value)||16)));$('division').value=state.grid;v.clearPreview();v.drawGrid();v.renderPaperPlan();v.renderMeasurements();v.renderPaperOptions(true);v.renderPaperPlan();t.updateOperationOptions();s.autoSave();};
+for(const [id,key] of [['showGrid','showGrid'],['snap','snap'],['showMeasure','measure'],['showDimensions','dimensions'],['showExact','exact']])$(id).onchange=()=>{if(longPressCopy(state.tool)||(isPaperTool(state.tool)&&id==='snap')){state.rangeRevision++;cancelInputGesture();}state[key]=$(id).checked;v.clearPreview();v.drawGrid();v.renderPaperPlan();v.renderMeasurements();s.syncSnapControls();if(id==='showGrid'&&state.tool==='mirror')t.updateOperationOptions();s.autoSave();s.saveSettings();};
 for(const [button,checkbox] of [['gridQuick','showGrid'],['snapQuick','snap']]){
  if($(button))$(button).onclick=()=>{state.rangeRevision++;cancelInputGesture();$(checkbox).checked=!$(checkbox).checked;$(checkbox).onchange();};
 }
@@ -57,7 +72,7 @@ $('inputMode').onchange=()=>{cancelInputGesture();state.rangeRevision++;state.in
 // The guard also lets the old HTML remain usable during a staged Pages update.
 if ($('autoSplit')) $('autoSplit').onchange=()=>{
  if(longPressCopy(state.tool)||isPaperTool(state.tool)){state.rangeRevision++;cancelInputGesture();}
- state.autoSplit=$('autoSplit').checked;
+ state.autoSplit=$('autoSplit').checked;v.renderPaperPlan();
  s.saveSettings();
  status('交点での自動分割：'+(state.autoSplit?'ON':'OFF'));
 };

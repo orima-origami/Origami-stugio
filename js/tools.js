@@ -1,22 +1,22 @@
-import {state,copy,replaceLines,selectedLines,currentGridDomains} from './state.js?v=2.6.7';
-import * as g from './geometry.js?v=2.6.7';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.7';
-import {isMultiTool} from './multidivision.js?v=2.6.7';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.7';
-import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.7';
-import * as v from './view.js?v=2.6.7';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.7';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.7';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.7';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.6.7';
+import {state,copy,replaceLines,selectedLines,currentGridDomains} from './state.js?v=2.6.9';
+import * as g from './geometry.js?v=2.6.9';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.9';
+import {isMultiTool} from './multidivision.js?v=2.6.9';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.9';
+import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.9';
+import * as v from './view.js?v=2.6.9';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.9';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.9';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.9';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.6.9';
 const workArea=()=>g.workPaper(state.allowOutside);
 const inside=p=>g.inside(p,workArea());
 const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
 const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
-const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate,splitAll}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.6.7';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.6.7';
-import {nearestDomainAxis} from './paper-grid.js?v=2.6.7';
+const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate}=g;
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.6.9';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.6.9';
+import {nearestDomainAxis} from './paper-grid.js?v=2.6.9';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -47,7 +47,7 @@ export function cancel(){
  const hadSelection=state.selected.size>0;
  state.selected.clear();state.rangeMode=defaultRangeMode(state.tool);state.moveRangeOnly=false;
  resetPending();v.renderRangeOptions();v.renderTransformOptions();
- if(isPaperTool(state.tool))v.renderPaperOptions(true);
+ if(isPaperTool(state.tool)){v.renderPaperOptions(true);v.renderPaperHandles();}
  v.renderSelection();v.renderMeasurements();
  if(state.tool==='mergePoint'){
   // A point-deletion operation is persistent like Move. Clear the
@@ -143,6 +143,16 @@ function addOne(l){
  if(!l||dist(l.a,l.b)<EPS){status('異なる点を指定してください');return false;}
  if(!state.overwriteLines&&state.lines.some(x=>sameLine(x,l))){status('同じ位置に線分があります');return false;}
  return finishDrawing([...state.lines,l],[]);
+}
+// Explicit intersection splitting includes the paper outline, but the
+// outline itself remains independent from the stored crease segments.
+const paperSplitParams=(l,i)=>splitParams(l,[...state.lines,...g.boundary()],i);
+function splitAtAllIntersections(){
+ const result=[];
+ state.lines.forEach((l,i)=>segments(l,paperSplitParams(l,i)).forEach(s=>{
+  if(!result.some(m=>m.type===s.type&&sameLine(m,s)))result.push(s);
+ }));
+ return result;
 }
 function divideAt(s,points){const original=state.lines[s.index];const parts=segments(original,points);if(parts.length<=1){status('分割可能な位置がありません');return;}const next=[...state.lines];next.splice(s.index,1,...parts);finish(next,[],parts.length+'本に分割しました');}
 function count(id,min,max,fallback){const n=Math.max(min,Math.min(max,Math.round(Number($(id).value)||fallback)));$(id).value=n;return n;}
@@ -511,7 +521,7 @@ function commitClick(raw){const tool=state.tool;if(tool==='pan')return;if(isPape
  if(tool==='draw'){if(!s.points.length){s.points.push(p);status('終点を指定');}else addOne(line(s.points[0],p,state.attribute));return;}
  if(tool==='extend'){if(!s.ray){const hit=nearestLine(raw);if(!hit){status('線分を選択してください');return;}const l=hit.line,fromA=dist(raw,l.a)<dist(raw,l.b),origin=fromA?l.a:l.b,other=fromA?l.b:l.a,ray=clip(origin,sub(origin,other),true,l.type);if(!ray){status('この方向には延長できません');return;}Object.assign(s,{ray,index:hit.index,fromA,origin});status('延長先を指定');return;}const q=snapOnLine(raw,s.ray);if(dist(q,s.origin)<EPS){status('延長先を指定してください');return;}const old=state.lines[s.index],l=s.fromA?line(q,old.b,old.type):line(old.a,q,old.type);if(!state.overwriteLines&&state.lines.some((x,i)=>i!==s.index&&sameLine(x,l))){status('同じ位置に線分があります');return;}const next=[...state.lines];next[s.index]=l;finishDrawing(next,[],'指定位置まで延長しました');return;}
  if(tool==='divide'){if(!s.ref){const hit=nearestLine(raw);if(!hit){status('基準線分を選択');return;}Object.assign(s,{ref:hit.line,index:hit.index});status('等分範囲の開始点を指定');return;}const q=snapOnLine(raw,s.ref);if(!s.first){s.first=q;status('等分範囲の終了点を指定');return;}if(dist(s.first,q)<EPS){status('異なる点を指定');return;}divideAt(s,rangeParams(s.ref,s.first,q));return;}
- if(tool==='ratio'||tool==='split'){const hit=nearestLine(raw);if(!hit){status('線分を選択してください');return;}s.index=hit.index;if(tool==='split'){divideAt(s,splitParams(hit.line,state.lines,hit.index));return;}const a=Number($('ratioA').value),b=Number($('ratioB').value);if(!(a>0&&b>0&&Number.isFinite(a+b))){status('正の比率を指定してください');return;}let t=a/(a+b);if(dist(raw,hit.line.b)<dist(raw,hit.line.a))t=1-t;divideAt(s,[t]);return;}
+ if(tool==='ratio'||tool==='split'){const hit=nearestLine(raw);if(!hit){status('線分を選択してください');return;}s.index=hit.index;if(tool==='split'){divideAt(s,paperSplitParams(hit.line,hit.index));return;}const a=Number($('ratioA').value),b=Number($('ratioB').value);if(!(a>0&&b>0&&Number.isFinite(a+b))){status('正の比率を指定してください');return;}let t=a/(a+b);if(dist(raw,hit.line.b)<dist(raw,hit.line.a))t=1-t;divideAt(s,[t]);return;}
  if(tool==='bisector'){if(s.bis){const ray=bisectorRay(s.bis,raw);if(!ray){status('用紙内の方向を指定');return;}const q=snapOnLine(raw,ray);addOne(line(s.bis.origin,q,state.attribute));return;}if(s.points.length&&dist(p,s.points.at(-1))<EPS){status('異なる点を指定');return;}s.points.push(p);if(s.points.length<3){status(s.points.length===1?'角の頂点を指定':'3点目を指定');return;}s.bis=bisector(...s.points);if(!s.bis){resetPending();status('作図できない角です。3点を指定し直してください');return;}status(s.bis.straight?'垂線の方向と終点を指定':'二等分線の終点を指定');return;}
  if(['perpBisector','perpendicular','parallel'].includes(tool)){if(s.guide){const q=snapOnLine(raw,s.guide);if(!s.first){s.first=q;status('作図範囲の終点を指定');return;}addOne(line(s.first,q,state.attribute));return;}if(!s.points.length){s.points.push(p);status(tool==='perpBisector'?'2点目を指定':'基準となる線分を選択');return;}if(tool==='perpBisector'){s.guide=perpBisector(s.points[0],p,state.attribute);if(!s.guide){status('異なる2点を指定');return;}s.points.push(p);}else{const hit=nearestLine(raw,true);if(!hit){status('基準線分を選択してください');return;}s.ref=hit.line;const d=sub(hit.line.b,hit.line.a);s.guide=clip(s.points[0],tool==='perpendicular'?normal(d):d,false,state.attribute);if(!s.guide){status('作図できません');return;}}status('作図範囲の始点を指定');return;}
 }
@@ -522,7 +532,7 @@ function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending
   if(hit)previewSelectionHits(tool==='typeSelect'?attributeIndices(state.lines,hit.line.type):connectedHits(hit.index));
   return;
  }
- if(['select','multi','delete','extend','divide','ratio','split'].includes(tool)&&!s.ray&&!s.ref){const hit=nearestLine(raw);if(hit){v.highlight(hit.line);if(tool==='extend')v.mark(dist(raw,hit.line.a)<dist(raw,hit.line.b)?hit.line.a:hit.line.b,'#ff9900');if(tool==='split')splitParams(hit.line,state.lines,hit.index).forEach(t=>v.mark(lerp(hit.line.a,hit.line.b,t)));if(tool==='ratio'){const a=Number($('ratioA').value),b=Number($('ratioB').value);if(a>0&&b>0&&Number.isFinite(a+b)){let t=a/(a+b);if(dist(raw,hit.line.b)<dist(raw,hit.line.a))t=1-t;v.mark(lerp(hit.line.a,hit.line.b,t));}}}}
+ if(['select','multi','delete','extend','divide','ratio','split'].includes(tool)&&!s.ray&&!s.ref){const hit=nearestLine(raw);if(hit){v.highlight(hit.line);if(tool==='extend')v.mark(dist(raw,hit.line.a)<dist(raw,hit.line.b)?hit.line.a:hit.line.b,'#ff9900');if(tool==='split')paperSplitParams(hit.line,hit.index).forEach(t=>v.mark(lerp(hit.line.a,hit.line.b,t)));if(tool==='ratio'){const a=Number($('ratioA').value),b=Number($('ratioB').value);if(a>0&&b>0&&Number.isFinite(a+b)){let t=a/(a+b);if(dist(raw,hit.line.b)<dist(raw,hit.line.a))t=1-t;v.mark(lerp(hit.line.a,hit.line.b,t));}}}}
  if(tool==='pan'||selectedTools.includes(tool)||tool==='delete')return;
  if(ops.includes(tool)){if((tool==='move'&&translationMode()==='drag')||editSourceSelecting(tool,state.pending)){const hit=nearestLine(raw);if(hit)v.highlight(hit.line);}else previewOperation(s,raw);return;}
  const p=getPoint(raw);
@@ -606,7 +616,7 @@ export function edit(action){
   v.renderSelection();v.renderMeasurements();v.renderTransformOptions();status(state.selected.size+'本を選択');return;
  }
  if(action==='splitAll'){
-  const next=splitAll(state.lines);if(JSON.stringify(next)===JSON.stringify(state.lines)){status('分割・整理できる線分はありません');return;}
+  const next=splitAtAllIntersections();if(JSON.stringify(next)===JSON.stringify(state.lines)){status('分割・整理できる線分はありません');return;}
   finish(next,[],'全交点分割：'+next.length+'本');return;
  }
  if(action==='clear'){

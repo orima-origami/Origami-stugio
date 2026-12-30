@@ -1,18 +1,19 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state,currentGridDomains} from './state.js?v=2.6.7';
-import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper} from './geometry.js?v=2.6.7';
+import {state,currentGridDomains} from './state.js?v=2.6.9';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper} from './geometry.js?v=2.6.9';
 
-import {nearestDomainPoint,domainCrossings,domainContains,domainsAt} from './paper-grid.js?v=2.6.7';
+import {nearestDomainPoint,domainCrossings,domainContains,domainsAt} from './paper-grid.js?v=2.6.9';
 
-let cacheSource=null,cachePaper=null,cacheVertices=[];
-const priority={endpoint:0,intersection:0,corner:0,'grid-line':1,grid:2,line:3};
+const vertexCaches=[{},{}];
+const priority={endpoint:0,intersection:0,'boundary-intersection':0,corner:0,'grid-line':1,grid:2,line:3};
 const candidate=(p,kind)=>({p:pt(p.x,p.y),kind});
 export const snapRadius=()=>state.snapTolerance/Math.max(state.zoom,1e-9);
 
 // Cache and deduplicate vertices by a tolerance-aware spatial hash.
-export function vertexData(source=state.lines){
-  if(cacheSource===source&&cachePaper===state.papers)return cacheVertices;
+export function vertexData(source=state.lines,includeBoundary=true){
+  const cache=vertexCaches[Number(includeBoundary)],paper=includeBoundary?state.papers:null;
+  if(cache.source===source&&cache.paper===paper)return cache.vertices;
   const points=[], buckets=new Map(), step=EPS;
   const key=(x,y)=>x+','+y;
   function insert(p,kind){
@@ -26,10 +27,24 @@ export function vertexData(source=state.lines){
     if(!buckets.has(k))buckets.set(k,[]);
     buckets.get(k).push(v);points.push(v);
   }
-  for(const l of boundary())insert(l.a,'corner');
+  const edges=includeBoundary?boundary():[];
+  for(const l of edges)insert(l.a,'corner');
+  // Real finite paper edges intersect real finite creases. Derive these
+  // points, never store them as persistent vertices or imaginary extensions.
+  const box=l=>({l,x0:Math.min(l.a.x,l.b.x),x1:Math.max(l.a.x,l.b.x),y0:Math.min(l.a.y,l.b.y),y1:Math.max(l.a.y,l.b.y)});
+  const edgeBoxes=edges.map(box);
+  const creaseBoxes=source.map(box);
+  for(const a of creaseBoxes)for(const b of edgeBoxes){
+   if(a.x1<b.x0-EPS||b.x1<a.x0-EPS||a.y1<b.y0-EPS||b.y1<a.y0-EPS)continue;
+   const p=intersection(a.l,b.l);
+   if(p){insert(p,'boundary-intersection');continue;}
+   // Collinear overlap has no unique crossing; only its real end
+   // contacts count, not arbitrary points along the shared segment.
+   for(const q of [a.l.a,a.l.b])if(lineDist(q,b.l)<=EPS)insert(q,'boundary-intersection');
+  }
   for(const l of source){insert(l.a,'endpoint');insert(l.b,'endpoint');}
   // A bounding box sweep skips pairs that cannot intersect.
-  const boxes=source.map(l=>({l,x0:Math.min(l.a.x,l.b.x),x1:Math.max(l.a.x,l.b.x),y0:Math.min(l.a.y,l.b.y),y1:Math.max(l.a.y,l.b.y)})).sort((a,b)=>a.x0-b.x0);
+  const boxes=creaseBoxes.sort((a,b)=>a.x0-b.x0);
   for(let i=0;i<boxes.length;i++){
     const a=boxes[i];
     for(let j=i+1;j<boxes.length&&boxes[j].x0<=a.x1+EPS;j++){
@@ -38,7 +53,7 @@ export function vertexData(source=state.lines){
       const p=intersection(a.l,b.l);if(p)insert(p,'intersection');
     }
   }
-  cacheSource=source;cachePaper=state.papers;cacheVertices=points;return points;
+  Object.assign(cache,{source,paper,vertices:points});return points;
 }
 export function nearestLine(raw,includeBoundary=false){
   let best=12/Math.max(state.zoom,1e-9),index=-1;
@@ -77,7 +92,7 @@ export function snapOnLineInfo(raw,l){
   if(state.snapLines){
     for(const m of [...state.lines,...boundary()]){
       const q=intersection(l,m);
-      if(q&&dist(q,p)<=radius+EPS)cs.push(candidate(project(q,l),'intersection'));
+      if(q&&dist(q,p)<=radius+EPS)cs.push(candidate(project(q,l),m.type==='B'||l.type==='B'?'boundary-intersection':'intersection'));
     }
   }
   if(state.snapGrid)cs.push(...gridCrossings(l,p,radius));
@@ -89,6 +104,7 @@ export function translationAnchor(raw,l){
   const p=project(raw,l);
   if(!state.snap)return p;
   const candidates=[candidate(l.a,'endpoint'),candidate(l.b,'endpoint')];
+  if(state.snapVertices)for(const v of vertexData())if(v.kind==='boundary-intersection'&&lineDist(v.p,l)<=EPS)candidates.push(candidate(project(v.p,l),v.kind));
   if(state.snapGrid){
     for(const c of gridCrossings(l,p,dist(l.a,l.b)+EPS)){
       const g=gridPoint(c.p);if(g&&dist(c.p,g.p)<=EPS)candidates.push(c);

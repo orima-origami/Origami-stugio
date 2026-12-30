@@ -1,8 +1,12 @@
-// A material lattice has a rigid coordinate frame and (after a join) an
+// A material lattice has a similarity coordinate frame and (after a join) an
 // optional convex region. The canvas lattice is a separate fixed reference.
 // All visible segments, snap points and reflection axes share these domains.
-import {SIZE,EPS,pt,add,sub,mul,dot,cross,dist,lerp,inside,normalizePaper,signedArea,gridBounds,gridAreaContains,gridSegment,lineDist,papersOverlap} from './geometry.js?v=2.6.7';
+import {SIZE,EPS,pt,add,sub,mul,dot,cross,dist,lerp,inside,normalizePaper,signedArea,gridBounds,gridAreaContains,gridSegment,lineDist,papersOverlap} from './geometry.js?v=2.6.9';
 export const MAX_GRID_REGIONS=64;
+export const MIN_GRID_SCALE=.01,MAX_GRID_SCALE=100;
+export const frameScale=f=>f.scale??1;
+const scaleValid=n=>Number.isFinite(n)&&n>=MIN_GRID_SCALE&&n<=MAX_GRID_SCALE;
+const scaleField=n=>Math.abs(n-1)<1e-12?{}:{scale:n};
 const ORIGIN_LIMIT=1e7;
 const turn=Math.PI*2;
 const wrap=a=>Math.abs(a)<1e-12?0:a>=-Math.PI&&a<Math.PI?a:((a+Math.PI)%turn+turn)%turn-Math.PI;
@@ -12,13 +16,13 @@ export const defaultPaperGrids=papers=>papers.map(()=>[defaultFrame()]);
 function basis(frame){return [trig(Math.cos(frame.angle)),trig(Math.sin(frame.angle))];}
 export function toGrid(p,frame){
  const [c,s]=basis(frame),q=sub(p,frame.origin);
- return pt(c*q.x+s*q.y,-s*q.x+c*q.y);
+ const k=frameScale(frame);return pt((c*q.x+s*q.y)/k,(-s*q.x+c*q.y)/k);
 }
 export function fromGrid(p,frame){
- const [c,s]=basis(frame);return add(frame.origin,pt(c*p.x-s*p.y,s*p.x+c*p.y));
+ const [c,s]=basis(frame);return add(frame.origin,mul(pt(c*p.x-s*p.y,s*p.x+c*p.y),frameScale(frame)));
 }
 function sameFrame(a,b){
- return dist(a.origin,b.origin)<EPS&&Math.abs(wrap(a.angle-b.angle))<1e-10;
+ return dist(a.origin,b.origin)<EPS&&Math.abs(wrap(a.angle-b.angle))<1e-10&&Math.abs(frameScale(a)-frameScale(b))<1e-10;
 }
 // Intersect two convex polygons. Remove near-duplicate and redundant
 // collinear vertices so a cut/intersection does not accumulate extra points.
@@ -56,10 +60,11 @@ export function normalizePaperGrids(raw,papers){
   const regions=[];
   for(const r of set){
    if(!r||!r.origin||![r.origin.x,r.origin.y,r.angle].every(Number.isFinite)||Math.abs(r.origin.x)>ORIGIN_LIMIT||Math.abs(r.origin.y)>ORIGIN_LIMIT)return null;
+   const scale=r.scale===undefined?1:r.scale;if(!scaleValid(scale))return null;
    const mask=r.mask==null?null:normalizePaper(r.mask);
    if(r.mask!=null&&!mask)return null;
    if(mask&&regions.some(q=>q.mask&&papersOverlap(q.mask,mask)))return null;
-   regions.push({origin:pt(r.origin.x,r.origin.y),angle:wrap(r.angle),mask});
+   regions.push({origin:pt(r.origin.x,r.origin.y),angle:wrap(r.angle),mask,...scaleField(scale)});
   }
   result.push(regions);
  }
@@ -77,8 +82,8 @@ export function restrictGrids(set,paper){
  if(clipped.length===1&&Math.abs(signedArea(clipped[0].mask)-signedArea(paper))<=EPS)clipped[0]={...clipped[0],mask:null};
  return clipped;
 }
-export function rigidGrids(set,paper,convert,angle){
- return restrictGrids(set,paper).map(r=>({origin:convert(r.origin),angle:wrap(r.angle+angle),mask:r.mask?r.mask.map(convert):null}));
+export function rigidGrids(set,paper,convert,angle,scale=1){
+ return restrictGrids(set,paper).map(r=>({origin:convert(r.origin),angle:wrap(r.angle+angle),mask:r.mask?r.mask.map(convert):null,...scaleField(frameScale(r)*scale)}));
 }
 export function joinedGrids(fixedSet,fixedPaper,movingSet,movedPaper){
  if(fixedSet.length===1&&movingSet.length===1&&!fixedSet[0].mask&&!movingSet[0].mask&&sameFrame(fixedSet[0],movingSet[0]))return fixedSet;
@@ -105,21 +110,26 @@ const containsLocal=(p,d)=>gridAreaContains(p,d.extended,d.local);
 export const domainsAt=(raw,domains)=>domains.filter(d=>containsLocal(toGrid(raw,d.frame),d));
 export const domainContains=(raw,domains)=>domainsAt(raw,domains).length>0;
 const latticeBounds=(d,step,k)=>[Math.ceil((d.bounds[k+'0']-EPS)/step),Math.floor((d.bounds[k+'1']+EPS)/step)];
+const domainStep=(d,division)=>{
+ const base=SIZE/division,b=d.bounds;
+ return base*Math.max(1,Math.ceil(Math.max(b.x1-b.x0,b.y1-b.y0)/(base*4096)));
+};
 const clampInt=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 export function gridLineAt(d,k,value){
  const l=gridSegment(k,value,d.extended,d.local);
  return l?{a:fromGrid(l.a,d.frame),b:fromGrid(l.b,d.frame),type:'U'}:null;
 }
 export function* gridLines(domains,division){
- const step=SIZE/division;
  for(const d of domains)for(const k of ['x','y']){
+  const step=domainStep(d,division);
   const [lo,hi]=latticeBounds(d,step,k);
   for(let i=lo;i<=hi;i++){const l=gridLineAt(d,k,i*step);if(l)yield l;}
  }
 }
 export function nearestDomainPoint(raw,domains,division){
- const step=SIZE/division;let best=null,bestDistance=Infinity;
+ let best=null,bestDistance=Infinity;
  for(const d of domains){
+  const step=domainStep(d,division);
   const q=toGrid(raw,d.frame),[x0,x1]=latticeBounds(d,step,'x'),[y0,y1]=latticeBounds(d,step,'y');
   if(x0>x1||y0>y1)continue;
   const ix=clampInt(Math.round(q.x/step),x0,x1),iy=clampInt(Math.round(q.y/step),y0,y1);
@@ -139,13 +149,14 @@ function axisFlags(p,d,step){
  return {both:x&&y,aligned,x:aligned&&(s===0?x:y),y:aligned&&(s===0?y:x)};
 }
 export function domainCrossings(line,raw,radius,domains,division){
- const step=SIZE/division,cs=[];
+ const cs=[];
  for(const d of domains){
+  const step=domainStep(d,division),localRadius=radius/frameScale(d.frame);
   const a=toGrid(line.a,d.frame),b=toGrid(line.b,d.frame),p=toGrid(raw,d.frame),delta=sub(b,a);
   for(const k of ['x','y']){
    if(Math.abs(delta[k])<EPS)continue;
    const [lo,hi]=latticeBounds(d,step,k);
-   const min=Math.max(lo,Math.ceil((p[k]-radius-EPS)/step)),max=Math.min(hi,Math.floor((p[k]+radius+EPS)/step));
+   const min=Math.max(lo,Math.ceil((p[k]-localRadius-EPS)/step)),max=Math.min(hi,Math.floor((p[k]+localRadius+EPS)/step));
    for(let i=min;i<=max;i++){
     const t=(i*step-a[k])/delta[k];
     if(t<-1e-9||t>1+1e-9)continue;
@@ -160,8 +171,9 @@ export function domainCrossings(line,raw,radius,domains,division){
  return cs;
 }
 export function nearestDomainAxis(raw,domains,division,zoom,orientation='both'){
- const step=SIZE/division,limit=12/Math.max(zoom,1e-9);let best=null,bestDistance=limit;
+ const limit=12/Math.max(zoom,1e-9);let best=null,bestDistance=limit;
  for(const d of domains){
+  const step=domainStep(d,division);
   const q=toGrid(raw,d.frame);
   // A visible axis can only be picked in or near its own region. As with
   // the fixed grid, do not invent a line in blank space.

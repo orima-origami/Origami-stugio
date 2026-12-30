@@ -1,12 +1,13 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.7';
-import {state,selectedLines,currentGridDomains} from './state.js?v=2.6.7';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.7';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.7';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool} from './ui.js?v=2.6.7';
-import {vertexData} from './snap.js?v=2.6.7';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.7';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.7';
-import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.6.7';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.9';
+import {state,selectedLines,currentGridDomains} from './state.js?v=2.6.9';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.6.9';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.9';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool} from './ui.js?v=2.6.9';
+import {vertexData} from './snap.js?v=2.6.9';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.9';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.9';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.6.9';
+import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.6.9';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -83,7 +84,7 @@ export function renderMultiOptions(){
  $('alternateFolds').disabled=!['M','V'].includes(state.attribute);
 }
 export function clearPreview(restorePersistent=true){preview().replaceChildren();if($('placementStatus'))$('placementStatus').textContent='';state.snapTarget=null;$('snapStatus').textContent='';if(restorePersistent){renderConstructionPoints();renderMultiGuides();}}
-const snapLabels={endpoint:'端点',intersection:'交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点','grid-step':'グリッド単位の移動',line:'線分上',guide:'作図ガイド上'};
+const snapLabels={endpoint:'端点',intersection:'交点','boundary-intersection':'用紙の辺との交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点','grid-step':'グリッド単位の移動',line:'線分上',guide:'作図ガイド上'};
 export function renderSnapTarget(){
   const target=state.snapTarget;
   if(!state.snap||!target||target.kind==='free'){ $('snapStatus').textContent='';return; }
@@ -101,7 +102,7 @@ export function renderVertices(){
   const r=2.5/state.zoom;
   const paths={point:[],cross:[]};
   for(const v of vertexData()){
-    const {x,y}=v.p,k=v.kind==='intersection'?'cross':'point';
+    const {x,y}=v.p,k=['intersection','boundary-intersection'].includes(v.kind)?'cross':'point';
     paths[k].push('M'+(x-r)+' '+y+'a'+r+' '+r+' 0 1 0 '+2*r+' 0a'+r+' '+r+' 0 1 0 '+(-2*r)+' 0');
   }
   el('path',{d:paths.point.join(' '),fill:'#364455',stroke:'#fff','stroke-width':.6,'vector-effect':'non-scaling-stroke'},group);
@@ -145,9 +146,9 @@ export function drawGrid(){
  const group=$('grid');group.replaceChildren();if(!state.showGrid)return;
  drawGridPath(currentGridDomains(true),group);
 }
-export function previewPaperGrid(paper,regions){
+export function previewPaperGrid(paper,regions,parent=preview()){
  if(state.showGrid&&state.gridMode==='paper'&&paper&&regions)
-  drawGridPath(gridDomainsFor([paper],[regions],state.gridExtended),preview(),{stroke:'#7c3aed','stroke-width':1,'stroke-opacity':.6,'stroke-dasharray':'3 3','data-paper-grid-preview':'true'});
+  drawGridPath(gridDomainsFor([paper],[regions],state.gridExtended),parent,{stroke:'#7c3aed','stroke-width':1,'stroke-opacity':.6,'stroke-dasharray':'3 3','data-paper-grid-preview':'true'});
 }
 let optionsPaper=null,optionsGrid=null,optionsTool=null;
 export function renderPaperOptions(force=false){
@@ -161,26 +162,62 @@ export function renderPaperOptions(force=false){
   $('unifyPaperGrid').hidden=state.gridMode!=='paper'||(set.length===1&&!set[0].mask);
  }
  if($('paperPieceCount'))$('paperPieceCount').textContent='用紙 '+(state.activePaperIndex+1)+' / '+state.papers.length+' 枚';
+ if($('paperShapeOptions'))$('paperShapeOptions').hidden=!['paperEdge','paperVertex'].includes(state.tool);
+ if($('preservePaperShape'))$('preservePaperShape').checked=state.preservePaperShape;
  if($('paperPlacementOptions'))$('paperPlacementOptions').hidden=!['paperMove','paperCopy'].includes(state.tool);
  if($('paperSplitOptions'))$('paperSplitOptions').hidden=state.tool!=='paperSplit';
- if($('resetPaper'))$('resetPaper').hidden=['paperSelect','paperMove','paperCopy','paperSplit','paperJoin'].includes(state.tool);
+ if($('paperJoinOptions'))$('paperJoinOptions').hidden=state.tool!=='paperJoin';
+ if($('paperSimilarityOptions')){
+  const scaling=state.tool==='paperScale',rotating=state.tool==='paperRotate',edges=scaling&&$('paperScaleMethod').value!=='percent';
+  $('paperSimilarityOptions').hidden=!(scaling||rotating);
+  $('paperScaleOptions').hidden=!scaling;$('paperRotateOptions').hidden=!rotating;
+  $('paperScalePercentOptions').hidden=!(scaling&&!edges);
+  $('paperScaleEdgeInfo').hidden=!edges;
+  const target=state.pending?.scaleTarget,source=state.pending?.scaleSource,a=pieceEdge(state.papers,target),c=pieceEdge(state.papers,source);
+  const factor=matchingFactor(state.papers,target,source),length=l=>format(dist(l.a,l.b)*k,6)+' grid';
+  $('paperScaleEdgeInfo').textContent=a?(c?'基準辺 '+length(a)+' ／ 変換前 '+length(c)+' ／ 倍率 '+format(factor*100,6)+'%':'基準辺 '+length(a)+'。拡大縮小する別の用紙の辺をタップ。'):'長さの基準にする用紙の辺をタップ。';
+  $('paperTransformApply').disabled=edges&&!c;$('paperTransformPreview').disabled=edges&&!c;
+ }
+ if($('resetPaper'))$('resetPaper').hidden=['paperSelect','paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin'].includes(state.tool);
  $('paperDimensions').textContent='外接寸法：'+format((b.x1-b.x0)*k,4)+' × '+format((b.y1-b.y0)*k,4)+' grid ／ 頂点 '+state.paper.length;
  if(force||optionsPaper!==state.paper||optionsGrid!==state.grid||optionsTool!==state.tool){
   optionsPaper=state.paper;optionsGrid=state.grid;optionsTool=state.tool;
   for(const [id,n] of [['paperLeft',b.x0*k],['paperRight',b.x1*k],['paperBottom',(SIZE-b.y1)*k],['paperTop',(SIZE-b.y0)*k]])$(id).value=Number(n.toFixed(10));
  }
 }
+// Accepted transform plans have their own layer: releasing a finger or
+// hovering another position clears only the transient cursor, not this plan.
+export function renderPaperPlan(){
+ const group=$('paperPlanPreview'),info=$('paperTransformResult');
+ if(!group)return;
+ group.replaceChildren();if(info)info.textContent='';
+ const plan=state.pending?.transformPlan;
+ if(!plan||!['paperScale','paperRotate'].includes(state.tool))return;
+ const r=transformPiece(state.papers,state.lines,plan.index,{...plan,autoSplit:state.autoSplit,grids:state.paperGrids});
+ const color=r.ok?'#16a34a':'#dc2626';
+ if(r.moved){
+  el('polygon',{points:paperPoints(r.moved),fill:color,'fill-opacity':.10,stroke:color,'stroke-width':2.5,'stroke-dasharray':'6 4','vector-effect':'non-scaling-stroke','data-paper-transform-preview':'true'},group);
+  if(r.ok){previewPaperGrid(r.moved,r.grids[r.index],group);for(const l of r.placed||[])svgLine(l,group,colors[l.type],2.4,'5 3');}
+ }
+ if(info)info.textContent=r.ok?'配置可能：適用で確定します。':r.reason==='noop'?'変更はありません。':'配置不可：寸法・重複・座標範囲を確認してください。';
+}
 export function renderPaperHandles(){
+ renderPaperPlan();
  const group=$('paperHandles');if(!group)return;
  group.replaceChildren();
  if(!isPaperTool(state.tool))return;
- if(state.papers.length>1||['paperSelect','paperMove','paperCopy','paperSplit','paperJoin'].includes(state.tool)){
+ if(state.papers.length>1||['paperSelect','paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin'].includes(state.tool)){
   el('polygon',{points:paperPoints(state.paper),fill:'none',stroke:'#7c3aed','stroke-width':2,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},group);
  }
  if(state.tool==='paperJoin'&&state.pending?.joinTarget){
   const t=state.pending.joinTarget,p=state.papers[t.piece];if(p)svgLine({a:p[t.edge],b:p[(t.edge+1)%p.length]},group,'#16a34a',4);
  }
- if(['paperRect','paperSelect','paperMove','paperCopy','paperSplit','paperJoin'].includes(state.tool))return;
+ if(state.tool==='paperScale'&&$('paperScaleMethod')?.value!=='percent'){
+  const a=pieceEdge(state.papers,state.pending?.scaleTarget),b=pieceEdge(state.papers,state.pending?.scaleSource);
+  if(a)svgLine(a,group,'#16a34a',4);
+  if(b)svgLine(b,group,'#7c3aed',4);
+ }
+ if(['paperRect','paperSelect','paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin'].includes(state.tool))return;
  const z=Math.max(state.zoom,1e-9);
  for(let i=0;i<state.paper.length;i++){
   const p=state.paper[i],q=state.paper[(i+1)%state.paper.length];

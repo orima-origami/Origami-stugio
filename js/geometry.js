@@ -116,6 +116,27 @@ export function movePaperEdge(paper,index,offset){
  if(!n||!Number.isFinite(offset))return paper;
  return paper.map((p,i)=>i===index||i===(index+1)%paper.length?add(p,mul(n,offset)):p);
 }
+// Positive homotheties preserve every angle and edge-length ratio.
+// Anchor an edge drag at the midpoint of its opposite support face (or
+// opposite vertex); anchor a vertex drag at the farthest outline vertex.
+export function paperEdgeLock(paper,index){
+ const a=paper[index],d=unit(sub(paper[(index+1)%paper.length],a));
+ if(!d)return null;
+ const n=normal(d),height=Math.max(...paper.map(p=>dot(sub(p,a),n)));
+ if(height<=EPS)return null;
+ const far=paper.filter(p=>height-dot(sub(p,a),n)<=EPS);
+ const lo=Math.min(...far.map(p=>dot(sub(p,a),d))),hi=Math.max(...far.map(p=>dot(sub(p,a),d)));
+ return {pivot:add(add(a,mul(n,height)),mul(d,(lo+hi)/2)),n,height};
+}
+export function paperVertexLock(paper,index){
+ const a=paper[index],pivot=paper.reduce((best,p)=>dist(a,p)>dist(a,best)?p:best),span=dist(a,pivot);
+ return span>EPS?{pivot,axis:unit(sub(a,pivot)),span}:null;
+}
+export function scaleOutline(paper,pivot,factor){
+ if(!Number.isFinite(factor)||factor<=0)return null;
+ const next=paper.map(p=>add(pivot,mul(sub(p,pivot),factor)));
+ return normalizePaper(next)?next:null;
+}
 // The grid is a fixed coordinate system, independent of the sheet.
 export function gridBounds(paper=activePapers,extended=false){
  const b=paperBounds(paper);

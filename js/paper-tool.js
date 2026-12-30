@@ -1,14 +1,15 @@
 // Paper outline editing; a gesture previews a candidate, never edits the
-// document until release. Existing crease coordinates are immutable here.
-import {state,replacePaper,replaceDocument,choosePaper} from './state.js?v=2.6.7';
-import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,normalizePapers,clip} from './geometry.js?v=2.6.7';
-import {$,status,hints,isPaperTool} from './ui.js?v=2.6.7';
-import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.6.7';
-import * as v from './view.js?v=2.6.7';
-import {splitPiece,movePiece,copyPiece,joinPieces} from './paper-ops.js?v=2.6.7';
+// document until release or explicit Apply. Outline edits leave creases intact;
+// whole-sheet transforms carry the crease geometry and the material lattice.
+import {state,replacePaper,replaceDocument,choosePaper} from './state.js?v=2.6.9';
+import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,onBoundary,normalizePapers,clip,intersection,workRect,paperEdgeLock,paperVertexLock,scaleOutline} from './geometry.js?v=2.6.9';
+import {$,status,hints,isPaperTool} from './ui.js?v=2.6.9';
+import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.6.9';
+import * as v from './view.js?v=2.6.9';
+import {splitPiece,movePiece,copyPiece,joinPieces,transformPiece,matchingFactor} from './paper-ops.js?v=2.6.9';
 
-import {defaultFrame,roundInFrame,normalizePaperGrids,restrictGrids} from './paper-grid.js?v=2.6.7';
-const reasons={gridLimit:'グリッド領域が複雑すぎるため変更できません（最大64領域）',shape:'凸多角形になるように変更してください（頂点3〜32個、座標は基準用紙の10倍以内）',outside:'折り線が用紙外に出るため変更できません',overlap:'別の用紙と重なるか、外周が不正です',cut:'用紙を2つに分ける直線を指定してください',limit:'用紙は最大16枚、作業座標は基準用紙の10倍以内です',join:'別の用紙の辺を指定してください',length:'同じ長さの辺を指定してください',concave:'接続結果が凸多角形にならないため接続できません',conflict:'配置先に異なる属性の重複線があります',noop:'変更はありません'};
+import {defaultFrame,roundInFrame,normalizePaperGrids,restrictGrids,frameScale,toGrid} from './paper-grid.js?v=2.6.9';
+const reasons={shapeLocked:'形状を維持できる範囲でドラッグしてください',gridLimit:'用紙グリッドの領域数・倍率・座標が上限を超えています（最大64領域、格子倍率1〜10000%）',scale:'倍率は1〜10000%の範囲で指定し、極端に短い線分を作らないようにしてください',shape:'凸多角形になるように変更してください（頂点3〜32個、座標は基準用紙の10倍以内）',outside:'折り線が用紙外に出るため変更できません',overlap:'別の用紙と重なるか、外周が不正です',cut:'用紙を2つに分ける直線を指定してください',limit:'用紙は最大16枚、作業座標は基準用紙の10倍以内です',join:'別の用紙の辺を指定してください',length:'同じ長さの辺を指定してください',concave:'接続結果が凸多角形にならないため接続できません',conflict:'配置先に異なる属性の重複線があります',noop:'変更はありません'};
 const radius=()=>16/Math.max(state.zoom,1e-9);
 const vertexAt=(raw,paper=state.paper)=>{
  let i=-1,best=radius();
@@ -20,13 +21,15 @@ const edgeAt=(raw,paper=state.paper)=>{
  paper.forEach((a,j)=>{const d=lineDist(raw,{a,b:paper[(j+1)%paper.length]});if(d<best){i=j;best=d;}});
  return i;
 };
-const paperSnap=(p,fixed=false)=>{
- if(!state.snap||!state.snapGrid)return p;
+const outlineFrame=(p,fixed=false)=>{
  // The outline may extend beyond the current sheet and reference square.
  // Use the same grid pitch there; never clamp the outline to the old sheet.
  const set=state.paperGrids[state.activePaperIndex];
- const frame=fixed||state.gridMode==='fixed'?defaultFrame():set.find(r=>r.mask&&inside(p,r.mask))||set[0]||defaultFrame();
- const q=roundInFrame(p,frame,state.grid);
+ return fixed||state.gridMode==='fixed'?defaultFrame():set.find(r=>r.mask&&inside(p,r.mask))||set[0]||defaultFrame();
+};
+const paperSnap=(p,fixed=false)=>{
+ if(!state.snap||!state.snapGrid)return p;
+ const q=roundInFrame(p,outlineFrame(p,fixed),state.grid);
  return state.gridAlways||dist(p,q)<=state.snapTolerance/state.zoom?q:p;
 };
 function validateOutline(raw){
@@ -69,7 +72,9 @@ export function beginPaperDrag(raw){
  }
  if(!['paperVertex','paperEdge'].includes(kind))return null;
  const index=kind==='paperVertex'?vertexAt(raw):edgeAt(raw);
- return index>=0?{paper,index,kind,raw}:null;
+ if(index<0)return null;
+ const lock=state.preservePaperShape?(kind==='paperVertex'?paperVertexLock(paper,index):paperEdgeLock(paper,index)):null;
+ return {paper,index,kind,raw,lock};
 }
 const copying=kind=>kind==='paperCopy';
 function moveCandidate(drag,raw){
@@ -116,8 +121,8 @@ function moveCandidate(drag,raw){
    }else{
     // Quantize displacement, not the absolute corner location. An
     // off-grid cut or freely moved sheet therefore does not jump.
-    const set=state.paperGrids[drag.piece],angle=state.gridMode==='paper'?(set[0]?.angle||0):0;
-    const q=roundInFrame(offset,{origin:pt(0,0),angle},state.grid);
+    const set=state.paperGrids[drag.piece],frame=state.gridMode==='paper'?(set[0]||defaultFrame()):defaultFrame();
+    const q=roundInFrame(offset,{origin:pt(0,0),angle:frame.angle,scale:frameScale(frame)},state.grid);
     if(state.gridAlways||dist(offset,q)<=tolerance){offset=q;snap={p:add(anchor,q),kind:'grid-step'};}
    }
   }
@@ -131,9 +136,15 @@ function moveCandidate(drag,raw){
 function creaseVertices(){
  return vertexData().filter(v=>v.kind!=='corner');
 }
+function fixedOutlineVertices(){
+ // Crossings with the changing outline are not stationary snap targets.
+ // Keep actual crease endpoints and crease-crease intersections, plus
+ // crossings with other sheets that do not also touch the moving outline.
+ return [...vertexData(state.lines,false),...vertexData().filter(v=>v.kind==='boundary-intersection'&&!onBoundary(v.p,state.paper))];
+}
 function vertexSnap(raw){
  const options=[];
- if(state.snapVertices)options.push(...creaseVertices());
+ if(state.snapVertices)options.push(...fixedOutlineVertices());
  if(state.snapLines)for(const l of state.lines)options.push({p:project(raw,l),kind:'line'});
  return options.filter(c=>dist(raw,c.p)<=snapRadius()).sort((a,b)=>{
   const rank=c=>c.kind==='line'?1:0;
@@ -152,7 +163,7 @@ function edgeSnap(a,b,anchor,n,offset){
   const correction=dot(sub(p,q),n);
   options.push({p,kind,correction,error});
  };
- if(state.snapVertices)for(const v of creaseVertices())addTarget(v.p,v.kind);
+ if(state.snapVertices)for(const v of fixedOutlineVertices())addTarget(v.p,v.kind);
  if(state.snapLines){
   const aim=add(anchor,mul(n,offset)),d=unit(sub(b,a));
   for(const l of state.lines){
@@ -171,9 +182,80 @@ function edgeSnap(a,b,anchor,n,offset){
  }
  return options.sort((a,b)=>a.error-b.error||Number(a.kind==='line')-Number(b.kind==='line'))[0]||null;
 }
+// Snap a shape-locked vertex only to points on its fixed scaling ray.
+// In particular, never label a point as snapped if it was projected away
+// from the actual target in order to preserve the shape.
+function lockedVertexSnap(aim,{pivot,axis}){
+ const guide=clip(pivot,axis,true,'U',workRect);
+ if(!guide)return null;
+ const tolerance=snapRadius(),options=[];
+ const consider=(p,kind)=>{
+  if(dot(sub(p,pivot),axis)>EPS&&lineDist(p,guide)<=EPS&&dist(aim,p)<=tolerance)
+   options.push({p,kind,error:dist(aim,p)});
+ };
+ if(state.snapVertices)for(const v of fixedOutlineVertices())consider(v.p,v.kind);
+ if(state.snapLines)for(const l of state.lines){
+  const q=intersection(guide,l);
+  if(q)consider(q,'line');
+  else consider(project(aim,l),'line');
+ }
+ const best=options.sort((a,b)=>a.error-b.error||Number(a.kind==='line')-Number(b.kind==='line'))[0];
+ if(best)return best;
+ if(!state.snapGrid)return null;
+ // Intersect the ray with the grid in its own coordinate frame. The lattice
+ // extends beyond the original outline, just as in free outline edits.
+ const frame=outlineFrame(aim),p=toGrid(pivot,frame),q=toGrid(aim,frame),
+       d=sub(toGrid(add(pivot,axis),frame),p),step=SIZE/state.grid,grid=[];
+ for(const k of ['x','y']){
+  if(Math.abs(d[k])<1e-10)continue;
+  const nearest=Math.round(q[k]/step);
+  for(let j=nearest-1;j<=nearest+1;j++){
+   const t=(j*step-p[k])/d[k];
+   if(t<=EPS)continue;
+   const target=add(pivot,mul(axis,t));
+   if(lineDist(target,guide)>EPS)continue;
+   const g=toGrid(target,frame);
+   const exact=['x','y'].every(k=>Math.abs(g[k]/step-Math.round(g[k]/step))<1e-8);
+   grid.push({p:target,kind:exact?'grid':'grid-line',error:dist(aim,target)});
+  }
+ }
+ const closest=grid.sort((a,b)=>a.error-b.error)[0];
+ return closest&&(state.gridAlways||closest.error<=tolerance)?closest:null;
+}
+function lockedCandidate(drag,delta){
+ const {paper,index,kind,lock}=drag,{pivot}=lock;
+ const a=paper[index];
+ if(kind==='paperVertex'){
+  const {axis,span}=lock,raw=add(a,delta),t=dot(sub(raw,pivot),axis);
+  if(t<=EPS)return {paper:null,snap:null};
+  const aim=add(pivot,mul(axis,t)),snap=state.snap?lockedVertexSnap(aim,lock):null;
+  const factor=(snap?dot(sub(snap.p,pivot),axis):t)/span;
+  return {paper:scaleOutline(paper,pivot,factor),snap};
+ }
+ const {n,height}=lock,b=paper[(index+1)%paper.length],offset=dot(delta,n);
+ const make=o=>scaleOutline(paper,pivot,1-o/height);
+ const next=make(offset);
+ if(!next)return {paper:null,snap:null};
+ if(state.snap){
+  const j=(index+1)%paper.length,start=next[index],end=next[j];
+  const anchor=lerp(start,end,Math.max(0,Math.min(1,param(drag.raw,{a,b}))));
+  const snap=edgeSnap(start,end,anchor,n,0);
+  if(snap){
+   const corrected=make(offset+snap.correction);
+   if(corrected&&lineDist(snap.p,{a:corrected[index],b:corrected[j]})<=EPS)
+    return {paper:corrected,snap};
+  }
+  if(state.snapGrid){
+   const q=paperSnap(start);
+   return {paper:make(offset+dot(sub(q,start),n)),snap:null};
+  }
+ }
+ return {paper:next,snap:null};
+}
 function dragCandidate(drag,raw){
  const {paper,index,kind}=drag;
  const delta=sub(raw,drag.raw),a=paper[index];
+ if(drag.lock)return lockedCandidate(drag,delta);
  if(kind==='paperVertex'){
   const p=add(a,delta),snap=state.snap?vertexSnap(p):null;
   return {paper:movePaperVertex(paper,index,snap?.p||paperSnap(p)),snap};
@@ -200,8 +282,10 @@ export function previewPaperDrag(drag,raw){
   else v.mark(anchor,color);
   status(result.ok?'離すと用紙・折り線・用紙グリッドを'+(copying(drag.kind)?'コピー':'移動'):reasons[result.reason]);return;
  }
- const {paper:candidate,snap}=dragCandidate(drag,raw),result=validateOutline(candidate),color=result.ok?'#16a34a':'#dc2626';
+ const {paper:candidate,snap}=dragCandidate(drag,raw),result=candidate?validateOutline(candidate):{ok:false,reason:'shapeLocked'},color=result.ok?'#16a34a':'#dc2626';
  v.clearPreview();
+ if(!candidate){previewPolygon(drag.paper,color);status(reasons[result.reason]);return;}
+ if(drag.lock)v.mark(drag.lock.pivot,'#7c3aed');
  v.el('polygon',{points:v.paperPoints(candidate),fill:'none',stroke:color,'stroke-width':2.5,'stroke-dasharray':'6 4','vector-effect':'non-scaling-stroke'},v.preview());
  const i=drag.index,q=candidate[i],r=6.5/state.zoom;
  v.el('circle',{cx:q.x,cy:q.y,r,fill:'#fff',stroke:color,'stroke-width':2,'vector-effect':'non-scaling-stroke'},v.preview());
@@ -211,7 +295,9 @@ export function previewPaperDrag(drag,raw){
 export function finishPaperDrag(drag,raw){
  if(!drag||drag.paper!==state.paper||drag.kind!==state.tool)return false;
  if(['paperMove','paperCopy'].includes(drag.kind))return commitPieces(moveCandidate(drag,raw).result,copying(drag.kind)?'用紙をコピーしました':'用紙を移動しました');
- return commit(dragCandidate(drag,raw).paper);
+ const {paper}=dragCandidate(drag,raw);
+ if(!paper){v.clearPreview();status(reasons.shapeLocked);return false;}
+ return commit(paper);
 }
 function previewPolygon(p,color='#16a34a',shade=false){v.el('polygon',{points:v.paperPoints(p),fill:shade?color:'none','fill-opacity':shade ? .10 : 0,stroke:color,'stroke-width':2.5,'stroke-dasharray':'6 4','vector-effect':'non-scaling-stroke'},v.preview());}
 function hitEdge(raw,exclude=-1){
@@ -238,18 +324,68 @@ function cutPreview(raw){
  const l=clip(guide.a,sub(guide.b,guide.a),false,'U',state.paper);
  if(l)v.svgLine(l,v.preview(),'#d97706',2.6,'5 4');
 }
+const joinOptions=()=>({autoSplit:state.autoSplit,grids:state.paperGrids,scaleToFit:$('paperJoinScale')?.checked===true});
+const percent=k=>Number((k*100).toFixed(6))+'%';
 function joinPreview(raw){
  const target=state.pending?.joinTarget,h=hitEdge(raw,target?.piece??-1);
  if(!h)return;v.highlight(h.line);
  if(!target)return;
- const result=joinPieces(state.papers,state.lines,target,h,{autoSplit:state.autoSplit,grids:state.paperGrids});
- if(result.ok){previewPolygon(result.papers[result.index]);v.previewPaperGrid(result.moved,result.movingGrids);for(const l of result.placed||[])v.ghost(l);status('タップで辺を接続');}
+ const result=joinPieces(state.papers,state.lines,target,h,joinOptions());
+ if(result.ok){previewPolygon(result.papers[result.index]);v.previewPaperGrid(result.moved,result.movingGrids);for(const l of result.placed||[])v.ghost(l);status('タップで辺を接続'+(joinOptions().scaleToFit?'（移動側 '+percent(result.factor)+'）':''));}
  else status(reasons[result.reason]||'接続できません');
+}
+const scalingByEdge=()=>state.tool==='paperScale'&&$('paperScaleMethod')?.value!=='percent';
+const readNumber=id=>{
+ const raw=String($(id)?.value??'').trim();
+ return raw===''?NaN:Number(raw);
+};
+function planFromControls(){
+ if(state.tool==='paperRotate')return {index:state.activePaperIndex,factor:1,degrees:readNumber('paperRotateAngle')};
+ if(state.tool!=='paperScale')return null;
+ if(scalingByEdge()){
+  const target=state.pending?.scaleTarget,source=state.pending?.scaleSource;
+  const factor=matchingFactor(state.papers,target,source);
+  return factor===null?null:{index:source.piece,factor,degrees:0};
+ }
+ return {index:state.activePaperIndex,factor:readNumber('paperScalePercent')/100,degrees:0};
+}
+function resultFor(plan){
+ return transformPiece(state.papers,state.lines,plan.index,{...plan,autoSplit:state.autoSplit,grids:state.paperGrids});
+}
+export function previewPaperTransform(){
+ if(!['paperScale','paperRotate'].includes(state.tool))return false;
+ const plan=planFromControls();
+ state.pending={...(scalingByEdge()?state.pending||{}:{}),transformPlan:plan};
+ state.rangeRevision++;v.clearPreview();v.renderPaperOptions();v.renderPaperHandles();
+ if(!plan){status('基準辺と変換する用紙の辺を指定してください');return false;}
+ const r=resultFor(plan);
+ status(r.ok?'プレビュー：'+(state.tool==='paperScale'?'倍率 '+percent(plan.factor):'回転 '+plan.degrees+'°')+'。適用で確定':reasons[r.reason]||'変換できません');
+ return r.ok;
+}
+export function applyPaperTransform(){
+ if(!['paperScale','paperRotate'].includes(state.tool))return false;
+ const plan=planFromControls();if(!plan){status('基準辺と変換する用紙の辺を指定してください');return false;}
+ return commitPieces(resultFor(plan),state.tool==='paperScale'?'用紙を拡大縮小しました（'+percent(plan.factor)+'）':'用紙を回転しました（'+plan.degrees+'°）');
+}
+function scaleMatchClick(raw){
+ const target=state.pending?.scaleTarget,h=hitEdge(raw,target?.piece??-1);
+ if(!h){status(target?'拡大縮小する別の用紙の辺を指定':'基準の用紙の辺を指定');return;}
+ const ref={piece:h.piece,edge:h.edge};
+ if(!target){
+  state.pending={scaleTarget:ref};state.rangeRevision++;v.renderPaperOptions();v.renderPaperHandles();
+  status('拡大縮小する別の用紙の辺を指定');return;
+ }
+ state.pending={scaleTarget:target,scaleSource:ref};previewPaperTransform();
 }
 export function previewPaper(raw){
  const tool=state.tool;
  if(!isPaperTool(tool)||tool==='paperRect')return;
  if(['paperSelect','paperMove','paperCopy'].includes(tool)){const i=paperAt(raw);if(i>=0)previewPolygon(state.papers[i],'#7c3aed');return;}
+ if(tool==='paperRotate'||tool==='paperScale'){
+  if(scalingByEdge()){const h=hitEdge(raw,state.pending?.scaleTarget?.piece??-1);if(h)v.highlight(h.line);}
+  else{const i=paperAt(raw);if(i>=0)previewPolygon(state.papers[i],'#7c3aed');}
+  return;
+ }
  if(tool==='paperSplit'){cutPreview(raw);return;}
  if(tool==='paperJoin'){joinPreview(raw);return;}
  if(tool==='paperVertex'||tool==='paperRemove'){
@@ -265,6 +401,11 @@ export function previewPaper(raw){
 export function clickPaper(raw){
  const tool=state.tool;
  if(['paperSelect','paperMove','paperCopy'].includes(tool)){choose(paperAt(raw));return;}
+ if(tool==='paperRotate'||tool==='paperScale'){
+  if(scalingByEdge()){scaleMatchClick(raw);return;}
+  const index=paperAt(raw);if(index<0){status('変換する用紙をタップしてください');return;}
+  choose(index);previewPaperTransform();return;
+ }
  if(tool==='paperSplit'){
   if(splitMode()==='points'&&!state.pending?.points?.length){
    state.pending={points:[snapPointInfo(raw).p]};status('分離直線の2点目を指定');return;
@@ -276,7 +417,8 @@ export function clickPaper(raw){
   const target=state.pending?.joinTarget,h=hitEdge(raw,target?.piece??-1);
   if(!h){status(target?'別の用紙の辺を指定':'動かさない用紙の辺を指定');return;}
   if(!target){state.pending={joinTarget:{piece:h.piece,edge:h.edge},points:[]};v.renderPaperHandles();status('接続して移動させる用紙の辺を指定');return;}
-  commitPieces(joinPieces(state.papers,state.lines,target,h,{autoSplit:state.autoSplit,grids:state.paperGrids}),'用紙を接続しました');return;
+  const r=joinPieces(state.papers,state.lines,target,h,joinOptions());
+  commitPieces(r,'用紙を接続しました'+(r.ok&&joinOptions().scaleToFit?'（移動側 '+percent(r.factor)+'）':''));return;
  }
  if(tool==='paperInsert'){
   if(state.paper.length>=MAX_PAPER_VERTICES){status('外周の頂点は最大32個です');return;}

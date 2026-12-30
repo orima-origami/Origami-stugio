@@ -1,12 +1,21 @@
 // Atomic convex-piece operations. Geometry remains in world coordinates;
 // material grid frames travel with each piece. Touching pieces are independent
 // until a successful full-edge join.
-import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint} from './geometry.js?v=2.6.7';
-import {overlapLength} from './topology.js?v=2.6.7';
-import {planMirrorPlacement} from './edit-transform.js?v=2.6.7';
-import {defaultPaperGrids,normalizePaperGrids,restrictGrids,rigidGrids,joinedGrids} from './paper-grid.js?v=2.6.7';
+import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint,paperCenter,rotate} from './geometry.js?v=2.6.9';
+import {overlapLength} from './topology.js?v=2.6.9';
+import {planMirrorPlacement} from './edit-transform.js?v=2.6.9';
+import {defaultPaperGrids,normalizePaperGrids,restrictGrids,rigidGrids,joinedGrids,MIN_GRID_SCALE,MAX_GRID_SCALE} from './paper-grid.js?v=2.6.9';
 const fail=reason=>({ok:false,reason});
-const edge=(paper,index)=>({a:paper[index],b:paper[(index+1)%paper.length]});
+export const pieceEdge=(papers,ref)=>{
+ const p=papers[ref?.piece],i=ref?.edge;
+ return p&&Number.isInteger(i)&&i>=0&&i<p.length?{a:p[i],b:p[(i+1)%p.length]}:null;
+};
+const validFactor=k=>Number.isFinite(k)&&k>=MIN_GRID_SCALE&&k<=MAX_GRID_SCALE;
+export function matchingFactor(papers,target,source){
+ if(!target||!source||target.piece===source.piece)return null;
+ const a=pieceEdge(papers,target),b=pieceEdge(papers,source);
+ return a&&b&&dist(b.a,b.b)>EPS?dist(a.a,a.b)/dist(b.a,b.b):null;
+}
 function pushPoint(points,p){if(!points.length||dist(points.at(-1),p)>EPS)points.push(p);}
 function half(paper,origin,dir,sign){
  const side=p=>sign*cross(dir,sub(p,origin)),out=[];
@@ -49,6 +58,7 @@ function transportLines(papers,lines,index,convert,autoSplit){
   }
  }
  if(moving.some(l=>!validWorkPoint(l.a)||!validWorkPoint(l.b)))return fail('limit');
+ if(moving.some(l=>dist(l.a,l.b)<EPS))return fail('scale');
  if(!moving.length)return {ok:true,lines:stationary,placed:[]};
  // Do not silently overwrite a separately drawn incompatible crease.
  if(moving.some((a,i)=>stationary.some(b=>a.type!==b.type&&overlapLength(a,b)>EPS)||moving.slice(0,i).some(b=>a.type!==b.type&&overlapLength(a,b)>EPS)))return fail('conflict');
@@ -84,16 +94,50 @@ export function copyPiece(papers,lines,index,offset,{autoSplit=false,grids=defau
  return r.ok?{ok:true,papers:next,lines:r.lines,index:next.length-1,grids:nextGrids,placed}:fail('conflict');
 }
 
-// Full equal-length edges, opposing directions: rigid transform, no scaling.
-export function joinPieces(papers,lines,target,source,{autoSplit=false,grids=defaultPaperGrids(papers)}={}){
+// Uniform similarity about the material sheet's area centroid (or an
+// explicitly supplied pivot). No independent X/Y deformation: fold angles
+// are preserved. A plan always validates against the unmodified document.
+export function transformPiece(papers,lines,index,{factor=1,degrees=0,pivot,autoSplit=false,grids=defaultPaperGrids(papers)}={}){
+ const source=papers[index];
+ if(!source)return fail('shape');
+ if(!validFactor(factor)||!Number.isFinite(degrees))return fail('scale');
+ const angle=((degrees%360)+360)%360;
+ if(Math.abs(factor-1)<1e-12&&Math.min(angle,360-angle)<1e-10)return fail('noop');
+ const center=pivot??paperCenter(source);
+ if(!validWorkPoint(center))return fail('shape');
+ const convert=p=>add(center,mul(sub(rotate(p,center,angle),center),factor)),moved=source.map(convert);
+ if(moved.some(p=>!validWorkPoint(p)))return fail('limit');
+ if(!normalizePaper(moved))return fail('shape');
+ const next=papers.map((p,i)=>i===index?moved:p),reject=reason=>({ok:false,reason,moved});
+ if(!normalizePapers(next))return reject('overlap');
+ const r=transportLines(papers,lines,index,convert,autoSplit);
+ if(!r.ok)return reject(r.reason);
+ const nextGrids=normalizePaperGrids(grids.map((set,i)=>i===index?rigidGrids(set,source,convert,angle*Math.PI/180,factor):set),next);
+ if(!nextGrids)return reject('gridLimit');
+ return {...r,papers:next,index,grids:nextGrids,moved,factor,degrees:angle};
+}
+export function scalePieceToEdge(papers,lines,target,source,options={}){
+ const factor=matchingFactor(papers,target,source);
+ if(factor===null)return fail('join');
+ return transformPiece(papers,lines,source.piece,{...options,factor,degrees:0});
+}
+
+// Full edges, opposing directions. Optional explicit similarity transform
+// fits the moving edge to the fixed one in a single atomic join.
+export function joinPieces(papers,lines,target,source,{autoSplit=false,grids=defaultPaperGrids(papers),scaleToFit=false}={}){
  if(!target||!source||target.piece===source.piece||!papers[target.piece]||!papers[source.piece])return fail('join');
- const fixed=papers[target.piece],move=papers[source.piece],a=edge(fixed,target.edge),b=edge(move,source.edge);
- if(!a.a||!b.a||Math.abs(dist(a.a,a.b)-dist(b.a,b.b))>EPS)return fail('length');
+ const fixed=papers[target.piece],move=papers[source.piece],a=pieceEdge(papers,target),b=pieceEdge(papers,source);
+ if(!a||!b)return fail('join');
+ const lengthA=dist(a.a,a.b),lengthB=dist(b.a,b.b);
+ if(!scaleToFit&&Math.abs(lengthA-lengthB)>EPS)return fail('length');
+ const factor=scaleToFit?lengthA/lengthB:1;
+ if(!validFactor(factor))return fail('scale');
  const u=unit(sub(b.b,b.a)),v=unit(sub(a.a,a.b));if(!u||!v)return fail('length');
- const convert=p=>{const r=sub(p,b.a);return add(a.b,add(mul(v,dot(u,r)),mul(normal(v),cross(u,r))));};
+ const convert=p=>{const r=sub(p,b.a);return add(a.b,mul(add(mul(v,dot(u,r)),mul(normal(v),cross(u,r))),factor));};
  const moved=move.map(convert);
- // Snap the paired vertices exactly to the stationary edge.
+ // Snap paired vertices precisely to the stationary edge.
  moved[source.edge]=a.b;moved[(source.edge+1)%moved.length]=a.a;
+ if(moved.some(p=>!validWorkPoint(p)))return fail('limit');
  const path=(paper,i)=>Array.from({length:paper.length},(_,k)=>paper[(i+1+k)%paper.length]);
  const merged=normalizePaper([...path(fixed,target.edge),...path(moved,source.edge).slice(1,-1)]);
  if(!merged)return fail('concave');
@@ -103,9 +147,9 @@ export function joinPieces(papers,lines,target,source,{autoSplit=false,grids=def
  if(!normalizePapers(next))return fail('overlap');
  const r=transportLines(papers,lines,source.piece,convert,autoSplit);
  if(!r.ok)return r;
- const movingGrids=rigidGrids(grids[source.piece],move,convert,Math.atan2(cross(u,v),dot(u,v)));
+ const movingGrids=rigidGrids(grids[source.piece],move,convert,Math.atan2(cross(u,v),dot(u,v)),factor);
  const mergedGrids=joinedGrids(grids[target.piece],fixed,movingGrids,moved);
  const nextGrids=normalizePaperGrids(grids.flatMap((set,i)=>i===source.piece?[]:i===target.piece?[mergedGrids]:[set]),next);
  if(!nextGrids)return fail('gridLimit');
- return {...r,papers:next,grids:nextGrids,index:target.piece-(source.piece<target.piece?1:0),moved,movingGrids};
+ return {...r,papers:next,grids:nextGrids,index:target.piece-(source.piece<target.piece?1:0),moved,movingGrids,factor};
 }
