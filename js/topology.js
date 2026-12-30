@@ -1,7 +1,7 @@
 // Incremental intersection splitting and overlap checks.
 // Only pairs involving a newly created or geometrically changed line are
 // considered. Unrelated old intersections retain their original structure.
-import {EPS,dist,sub,cross,unit,dot,intersection,lineDist,param,segments,line,lerp,clamp,sameLine} from './geometry.js?v=2.6.12';
+import {EPS,dist,sub,cross,unit,dot,intersection,lineDist,param,segments,line,lerp,clamp,sameLine} from './geometry.js?v=2.7.0';
 
 function bounds(l){
  return {x0:Math.min(l.a.x,l.b.x),x1:Math.max(l.a.x,l.b.x),

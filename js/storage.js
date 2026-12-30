@@ -1,12 +1,13 @@
 // Compatible with V1.3–1.8 localStorage and V1.8 JSON backup.
-import {state,clearAnalysis,copy,restorePaperGrids} from './state.js?v=2.6.12';
-import {SIZE,EPS,inside,bound,dist,graph,normalizePaper,normalizePapers,setPapers,paperBounds,isDefaultPaper,validWorkPoint,contentBounds,pt} from './geometry.js?v=2.6.12';
-import {$,status,defaultRangeMode} from './ui.js?v=2.6.12';
-import {el,svgLine,colors,drawGrid,render,fit,clearPreview,renderMultiOptions,renderRangeOptions,renderQuickSettings,paperPoints} from './view.js?v=2.6.12';
-import {normalizeParts} from './multidivision.js?v=2.6.12';
-import {inputStatus} from './input.js?v=2.6.12';
-import {resumeAfterReset} from './tools.js?v=2.6.12';
-import {normalizePaperGrids,defaultPaperGrids,sameGridSets} from './paper-grid.js?v=2.6.12';
+import {state,clearAnalysis,copy,restorePaperGrids} from './state.js?v=2.7.0';
+import {SIZE,EPS,inside,bound,dist,normalizePaper,normalizePapers,setPapers,paperBounds,isDefaultPaper,validWorkPoint,contentBounds,pt} from './geometry.js?v=2.7.0';
+import {$,status,defaultRangeMode} from './ui.js?v=2.7.0';
+import {el,svgLine,colors,drawGrid,render,fit,clearPreview,renderMultiOptions,renderRangeOptions,renderQuickSettings,paperPoints} from './view.js?v=2.7.0';
+import {normalizeParts} from './multidivision.js?v=2.7.0';
+import {inputStatus} from './input.js?v=2.7.0';
+import {resumeAfterReset} from './tools.js?v=2.7.0';
+import {normalizePaperGrids,defaultPaperGrids,sameGridSets} from './paper-grid.js?v=2.7.0';
+import {readExchange,makeCP,makeFOLD,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.0';
 export const KEYS={projects:'origami_projects_v1',draft:'origami_autosave_v1',measure:'origami_measure_settings_v1',input:'origami_input_v2'};
 function read(key,fallback){try{const raw=localStorage.getItem(key);return raw===null?fallback:JSON.parse(raw);}catch(e){console.warn(e);return fallback;}}
 function write(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true;}catch(e){status('保存できません。ブラウザ設定・空き容量を確認してください');return false;}}
@@ -67,13 +68,46 @@ export function svgDocument(){
  return out;
 }
 export function exportSVG(){download('crease-pattern.svg',new XMLSerializer().serializeToString(svgDocument()),'image/svg+xml');}
-export function foldData(){
- const g=graph(state.lines,{aux:true,border:true});
- if(g.edges.some(e=>e.conflict))throw Error('異なる属性の重複線を修正してください');
- return {file_spec:1.2,file_creator:'Origami Studio V2.6.12',file_classes:['singleModel'],frame_classes:['creasePattern'],vertices_coords:g.points.map(p=>[p.x/SIZE,1-p.y/SIZE]),edges_vertices:g.edges.map(e=>[e.a,e.b]),edges_assignment:g.edges.map(e=>e.type==='U'?'F':e.type),edges_foldAngle:g.edges.map(e=>e.type==='M'?-180:e.type==='V'?180:0)};
+export const foldData=()=>makeFOLD(state.lines,state.papers);
+export const cpData=()=>makeCP(state.lines,state.papers);
+function exportName(extension){
+ const name=state.projectName.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').trim().slice(0,100)||'crease-pattern';
+ return name+'.'+extension;
 }
-export function exportFOLD(){try{download('crease-pattern.fold',JSON.stringify(foldData(),null,2),'application/json');}catch(e){status(e.message);}}
-export function backupExport(){try{const data={format:'origami-studio-backup',formatVersion:6,appVersion:'2.6.12',exportedAt:new Date().toISOString(),paperSize:SIZE,projects:getProjects(),currentDraft:projectData(),settings:{measurement:{showMeasure:state.measure,showDimensions:state.dimensions,showExact:state.exact},input:inputSettings()}};download('origami_backup_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',JSON.stringify(data,null,2),'application/json');status('バックアップを出力しました');}catch(e){status(e.message);}}
+export function exportFOLD(){try{download(exportName('fold'),JSON.stringify(foldData(),null,2),'application/json');status('FOLDを出力しました（実際の用紙内のみ）');}catch(e){status(e.message);alert(e.message);}}
+export function exportCP(){
+ try{
+  const result=cpData();
+  if(state.lines.some(l=>l.type==='U')&&!confirm('CPは標準の輪郭・山折り・谷折りのみ出力します。補助線は含みません。続けますか？'))return;
+  download(exportName('cp'),result,'text/plain;charset=utf-8');status('CPを出力しました（用紙内の輪郭・山折り・谷折り）');
+ }catch(e){status(e.message);alert(e.message);}
+}
+let exchangeReadId=0;
+export async function importCreaseFile(file,beforeRestore=()=>{}){
+ if(!file)return false;
+ const readId=++exchangeReadId;
+ try{
+  if(file.size>MAX_EXCHANGE_BYTES)throw Error('ファイルが10MBを超えています');
+  const source=await file.text();
+  if(readId!==exchangeReadId)return false;
+  const imported=readExchange(source,file.name||'');
+  const name=(file.name||'展開図').replace(/\.(cp|fold|json)$/i,'').trim()||'展開図';
+  const d=normalize({id:null,name,lines:imported.lines,papers:imported.papers,division:state.grid,showGrid:state.showGrid,snap:state.snap,gridMode:'paper',gridExtended:true},true);
+  const counts=['M','V','U'].map(t=>d.lines.filter(l=>l.type===t).length);
+  const message=[imported.format+'を読み込みますか？','作品：'+d.name,'用紙：'+d.papers.length+'枚 / 山折り：'+counts[0]+'本 / 谷折り：'+counts[1]+'本 / 補助線：'+counts[2]+'本','座標は縦横比を保って基準範囲に収めます。元のグリッド・縮尺は引き継ぎません。',...imported.warnings,'編集中の作品は別作品として退避します。'].join('\n');
+  if(!confirm(message))return false;
+  const projects=getProjects();
+  if(protectDraft(projects,'（読込前の退避）')&&!write(KEYS.projects,projects))return false;
+  // Persist the replacement first. A quota failure must leave the active
+  // document untouched, including its history and analysis.
+  if(!write(KEYS.draft,d))return false;
+  beforeRestore();
+  restore(d);
+  status(imported.format+'読込完了：'+d.papers.length+'枚・'+d.lines.length+'本');
+  return true;
+ }catch(e){if(readId===exchangeReadId){status('読み込み失敗：'+e.message);alert('読み込み失敗：'+e.message);}return false;}
+}
+export function backupExport(){try{const data={format:'origami-studio-backup',formatVersion:6,appVersion:'2.7.0',exportedAt:new Date().toISOString(),paperSize:SIZE,projects:getProjects(),currentDraft:projectData(),settings:{measurement:{showMeasure:state.measure,showDimensions:state.dimensions,showExact:state.exact},input:inputSettings()}};download('origami_backup_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',JSON.stringify(data,null,2),'application/json');status('バックアップを出力しました');}catch(e){status(e.message);}}
 export function validateBackup(data){if(data?.format!=='origami-studio-backup'||![1,2,3,4,5,6].includes(data.formatVersion)||data.paperSize!==SIZE||!Array.isArray(data.projects))throw Error('未対応のバックアップ形式です');return{projects:data.projects.map(p=>normalize(p)),currentDraft:data.currentDraft?normalize(data.currentDraft,true):null,settings:data.settings||{},exportedAt:data.exportedAt,appVersion:data.appVersion};}
 function restoreBackup(data,withDraft,withSettings){try{const projects=getProjects(),ids=new Map();let added=0,skipped=0;for(const p of data.projects){const existing=projects.find(x=>x.id===p.id);let next={...p};if(existing&&content(existing)!==content(p)){next.id=uid();next.name+='（復元）';}const dupe=projects.find(x=>content(x)===content(next));if(dupe){ids.set(p.id,dupe.id);skipped++;continue;}while(projects.some(x=>x.id===next.id))next.id=uid();projects.push(next);ids.set(p.id,next.id);added++;}if(withDraft&&data.currentDraft)protectDraft(projects,'（復元前の退避）');if(!write(KEYS.projects,projects))return false;if(withDraft&&data.currentDraft)restore({...data.currentDraft,id:ids.get(data.currentDraft.id)||null});if(withSettings){const m=data.settings.measurement;if(m){if(typeof m.showMeasure==='boolean')state.measure=m.showMeasure;if(typeof m.showDimensions==='boolean')state.dimensions=m.showDimensions;if(typeof m.showExact==='boolean')state.exact=m.showExact;}state.pending=null;state.rangeMode=defaultRangeMode(state.tool);state.rangeRevision++;clearPreview();applyInputSettings(data.settings.input);syncControls();saveSettings();render();resumeAfterReset(true);}autoSave();status('復元完了：'+added+'作品追加・'+skipped+'作品重複省略');return true;}catch(e){status('復元失敗：'+e.message);return false;}}
 function checkbox(label,checked,disabled=false){const l=html('label',null,'check'),input=document.createElement('input');input.type='checkbox';input.checked=checked;input.disabled=disabled;l.append(input,document.createTextNode(label));return{l,input};}
