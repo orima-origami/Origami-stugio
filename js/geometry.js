@@ -192,4 +192,32 @@ export function splitAll(source,paper){const result=[];source.forEach((l,i)=>seg
 export function graph(source,{aux=false,border=false,paper=activePapers}={}){
  if(Array.isArray(paper?.[0])){const points=[],edges=[];for(const sheet of paper){const g=graph(source,{aux,border,paper:sheet}),offset=points.length;points.push(...g.points);edges.push(...g.edges.map(e=>({...e,a:e.a+offset,b:e.b+offset})));}return{points,edges};}
 const all=splitAll([...source.filter(l=>aux||l.type!=='U').map(l=>clipSegment(l,paper)).filter(Boolean),...(border?boundary(paper):[])]);const points=[],edges=[];const id=p=>{let i=points.findIndex(q=>equal(p,q));if(i<0){i=points.length;points.push(p);}return i;};for(const l of all){const a=id(l.a),b=id(l.b);if(a===b)continue;const e=edges.find(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a));if(e){if(l.type==='B'||e.type==='B'){e.type='B';e.conflict=false;}else if(e.type!==l.type)e.conflict=true;}else edges.push({a,b,type:l.type,conflict:false});}return{points,edges};}
-export function checkTheorem(source,mode,paper=activePapers){if(Array.isArray(paper?.[0])){const results=paper.map(q=>checkTheorem(source,mode,q));return{bad:results.flatMap(r=>r.bad),checked:results.flatMap(r=>r.checked),conflict:results.some(r=>r.conflict)};}const g=graph(source,{paper});const bad=[],checked=[];for(let i=0;i<g.points.length;i++){const p=g.points[i];if(onBoundary(p,paper))continue;const es=g.edges.filter(e=>e.a===i||e.b===i);if(!es.length)continue;checked.push(p);let valid=false;if(mode==='M'){valid=Math.abs(es.filter(e=>e.type==='M').length-es.filter(e=>e.type==='V').length)===2;}else if(es.length%2===0){const angles=es.map(e=>{const q=sub(g.points[e.a===i?e.b:e.a],p);return Math.atan2(q.y,q.x);}).sort((a,b)=>a-b);let sum=0;for(let j=0;j<angles.length;j+=2)sum+=angles[j+1]-angles[j];valid=Math.abs(sum-Math.PI)<1e-4;}if(!valid)bad.push(p);}return{bad,checked,conflict:g.edges.some(e=>e.conflict)};}
+// Evaluate selected local conditions using a single graph per sheet.
+// Auxiliary lines and boundary vertices retain the previous semantics.
+export function checkTheorems(source,modes=['M','K'],paper=activePapers){
+ const results=Object.fromEntries(modes.map(mode=>[mode,{bad:[],checked:[],conflict:false}]));
+ if(!modes.length)return results;
+ for(const sheet of asPapers(paper)){
+  const g=graph(source,{paper:sheet}),adj=g.points.map(()=>[]);
+  for(const e of g.edges){adj[e.a].push(e);adj[e.b].push(e);}
+  const conflict=g.edges.some(e=>e.conflict);
+  for(const mode of modes)results[mode].conflict||=conflict;
+  for(let i=0;i<g.points.length;i++){
+   const p=g.points[i],es=adj[i];
+   if(!es.length||onBoundary(p,sheet))continue;
+   for(const mode of modes){
+    const r=results[mode];r.checked.push(p);
+    let valid=false;
+    if(mode==='M')valid=Math.abs(es.filter(e=>e.type==='M').length-es.filter(e=>e.type==='V').length)===2;
+    else if(es.length%2===0){
+     const angles=es.map(e=>{const q=sub(g.points[e.a===i?e.b:e.a],p);return Math.atan2(q.y,q.x);}).sort((a,b)=>a-b);
+     let sum=0;for(let j=0;j<angles.length;j+=2)sum+=angles[j+1]-angles[j];
+     valid=Math.abs(sum-Math.PI)<1e-4;
+    }
+    if(!valid)r.bad.push(p);
+   }
+  }
+ }
+ return results;
+}
+export function checkTheorem(source,mode,paper=activePapers){return checkTheorems(source,[mode],paper)[mode];}

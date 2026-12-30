@@ -1,15 +1,14 @@
-import {state,history} from './state.js?v=2.6.10';
-import {checkTheorem} from './geometry.js?v=2.6.10';
-import {$,status,bindPanels,isPaperTool,longPressCopy} from './ui.js?v=2.6.10';
-import * as v from './view.js?v=2.6.10';
-import * as t from './tools.js?v=2.6.10';
-import {setMultiCount} from './multi-tool.js?v=2.6.10';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.6.10';
-import * as s from './storage.js?v=2.6.10';
-import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList} from './paper-tool.js?v=2.6.10';
-import {bindInput,inputStatus} from './input.js?v=2.6.10';
-function theorem(mode){const r=checkTheorem(state.lines,mode);state.marks=r.bad.map(p=>({...p,color:mode==='M'?'#ff6600':'#9c36e0'}));v.render();$('result').textContent=r.conflict?'山谷の異なる折り線が重複しています':(mode==='M'?'前川定理':'川崎定理')+'：'+r.checked.length+'頂点、違反 '+r.bad.length+'箇所。'+(r.checked.length&&!r.bad.length?'局所条件を満たしています。':'');status($('result').textContent);}
-const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{state.marks=[];v.render();$('result').textContent='';},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:s.exportSVG,fold:s.exportFOLD,backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
+import {state,history,enableAnalysis,clearAnalysis} from './state.js?v=2.6.11';
+import {$,status,bindPanels,isPaperTool,longPressCopy} from './ui.js?v=2.6.11';
+import * as v from './view.js?v=2.6.11';
+import * as t from './tools.js?v=2.6.11';
+import {setMultiCount} from './multi-tool.js?v=2.6.11';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.6.11';
+import * as s from './storage.js?v=2.6.11';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList} from './paper-tool.js?v=2.6.11';
+import {bindInput,inputStatus} from './input.js?v=2.6.11';
+function theorem(mode){if(enableAnalysis(mode)){v.render();status(v.analysisText(mode));}}
+const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{clearAnalysis();v.render();status('定理違反マークを解除しました');},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:s.exportSVG,fold:s.exportFOLD,backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
 if($('copyPlacementMethod'))$('copyPlacementMethod').value='hold';
 for(const name of ['translationMethod','mirrorMethod','copyPlacementMethod'])if($(name))$(name).onchange=()=>{if(['mirrorMethod','copyPlacementMethod'].includes(name))cancelInputGesture();t.updateOperationOptions(true);};
@@ -101,10 +100,10 @@ $('backupFileInput').onchange=async e=>{await s.backupRead(e.target.files[0]);e.
 const cancelInputGesture=bindInput();
 const resizeWorkspace=()=>{state.rangeRevision++;cancelInputGesture();v.resizeCanvas();};
 const resizePanels=bindPanels(resizeWorkspace,group=>{
- // A construction, division or edit tool stays active even when its
- // list is hidden. Only an explicit tool action ends that workflow.
+ // Opening Draw is an explicit return to the two-point drawing tool.
+ // Other category changes still preserve committed tool workflows.
+ if(group==='draw'){cancelInputGesture();t.cancel();t.setTool('draw');return;}
  if(t.persistentTool(state.tool)){state.rangeRevision++;cancelInputGesture();v.clearPreview();return;}
- if(group==='draw'){t.cancel();t.setTool('draw');return;}
  if(group==='edit'){t.openEditGroup();return;}
  if(group==='paper'){t.setTool('paperMove');return;}
  if(state.selected.size&&(group==='geometry'||group==='divide'))t.cancel();
