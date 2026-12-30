@@ -1,11 +1,11 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.2';
-import {state,selectedLines} from './state.js?v=2.6.2';
-import {SIZE,EPS,pt,clamp,dist} from './geometry.js?v=2.6.2';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.2';
-import {$,labels,rangeSelectionActive,editSourceSelecting} from './ui.js?v=2.6.2';
-import {vertexData} from './snap.js?v=2.6.2';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.2';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.2';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.3';
+import {state,selectedLines} from './state.js?v=2.6.3';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,gridBounds,gridSegment,paperCenter} from './geometry.js?v=2.6.3';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.6.3';
+import {$,labels,rangeSelectionActive,editSourceSelecting,isPaperTool} from './ui.js?v=2.6.3';
+import {vertexData} from './snap.js?v=2.6.3';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.6.3';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.6.3';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -90,10 +90,10 @@ export function renderSnapTarget(){
   const p=target.p,r=7/state.zoom;
   el('circle',{cx:p.x,cy:p.y,r,fill:'none',stroke:'#008ba5','stroke-width':1.8,'vector-effect':'non-scaling-stroke'},preview());
 }
-let lastVertexSource=null,lastVertexZoom=null,lastVertexVisibility=null;
+let lastVertexSource=null,lastVertexZoom=null,lastVertexVisibility=null,lastVertexPaper=null;
 export function renderVertices(){
-  if(lastVertexSource===state.lines&&lastVertexZoom===state.zoom&&lastVertexVisibility===state.showVertices)return;
-  lastVertexSource=state.lines;lastVertexZoom=state.zoom;lastVertexVisibility=state.showVertices;
+  if(lastVertexSource===state.lines&&lastVertexZoom===state.zoom&&lastVertexVisibility===state.showVertices&&lastVertexPaper===state.paper)return;
+  lastVertexSource=state.lines;lastVertexZoom=state.zoom;lastVertexVisibility=state.showVertices;lastVertexPaper=state.paper;
   const group=$('vertices');group.replaceChildren();$('vertexLegend').hidden=!state.showVertices;
   if(!state.showVertices)return;
   // One path per category instead of thousands of individual DOM nodes.
@@ -110,9 +110,60 @@ export const guide=l=>svgLine(l,preview(),'#8c9197',1.3,'5 4');
 export const highlight=l=>svgLine(l,preview(),'#16b866',3);
 export const ghost=l=>svgLine(l,preview(),colors[l.type],2.4,'5 3');
 export const mark=(p,color)=>dot(p,preview(),color);
-function label(p,text,color,parent){const margin=Math.min(20/state.zoom,SIZE/2),x=clamp(p.x,margin,SIZE-margin),y=clamp(p.y,margin,SIZE-margin);el('text',{x,y,fill:color,'font-size':12/state.zoom,'font-weight':650,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke',stroke:'#fff','stroke-width':3/state.zoom,'stroke-linejoin':'round'},parent).textContent=text;}
+function label(p,text,color,parent){const b=paperBounds(),margin=Math.min(20/state.zoom,(b.x1-b.x0)/2,(b.y1-b.y0)/2),{x,y}=bound(pt(clamp(p.x,b.x0+margin,b.x1-margin),clamp(p.y,b.y0+margin,b.y1-margin)));el('text',{x,y,fill:color,'font-size':12/state.zoom,'font-weight':650,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke',stroke:'#fff','stroke-width':3/state.zoom,'stroke-linejoin':'round'},parent).textContent=text;}
 export function lengthLabel(a,b){label(pt((a.x+b.x)/2+10/state.zoom,(a.y+b.y)/2-15/state.zoom),format(dist(a,b)*state.grid/SIZE,4)+' grid','#168b55',preview());}
-export function drawGrid(){const g=$('grid');g.replaceChildren();if(!state.showGrid)return;let d='';for(let i=1;i<state.grid;i++){const p=SIZE*i/state.grid;d+='M'+p+' 0V'+SIZE+'M0 '+p+'H'+SIZE+' ';}el('path',{d,stroke:'#dcdfe3','stroke-width':.65,'vector-effect':'non-scaling-stroke',fill:'none'},g);}
+export const paperPoints=paper=>paper.map(p=>p.x+','+p.y).join(' ');
+let renderedPaper=null;
+export function renderPaper(){
+ if(renderedPaper===state.paper)return;
+ renderedPaper=state.paper;
+ const points=paperPoints(state.paper);
+ $('paper').setAttribute('points',points);
+ if($('paperOutline'))$('paperOutline').setAttribute('points',points);
+ drawGrid();
+ // Preserve coordinates and zoom through edge/vertex edits. The percent
+ // indicator is always relative to fitting the CURRENT sheet bounds.
+ const r=$('canvas').getBoundingClientRect(),b=paperBounds();
+ if(r.width&&r.height){state.baseZoom=Math.min(r.width/(b.x1-b.x0),r.height/(b.y1-b.y0))*.9;$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';}
+}
+export function drawGrid(){
+ const group=$('grid');group.replaceChildren();if(!state.showGrid)return;
+ const step=SIZE/state.grid,b=gridBounds(state.paper,state.gridExtended);let d='';
+ for(const k of ['x','y']){
+  const lo=Math.ceil((b[k+'0']-EPS)/step),hi=Math.floor((b[k+'1']+EPS)/step);
+  for(let i=lo;i<=hi;i++){
+   const l=gridSegment(k,i*step,state.gridExtended);
+   if(l)d+='M'+l.a.x+' '+l.a.y+'L'+l.b.x+' '+l.b.y+' ';
+  }
+ }
+ if(d)el('path',{d,stroke:'#dcdfe3','stroke-width':.65,'vector-effect':'non-scaling-stroke',fill:'none'},group);
+}
+let optionsPaper=null,optionsGrid=null,optionsTool=null;
+export function renderPaperOptions(force=false){
+ const box=$('paperOptions');if(!box)return;
+ const active=isPaperTool(state.tool);box.hidden=!active;
+ if(!active){optionsTool=null;return;}
+ $('paperRectOptions').hidden=state.tool!=='paperRect';
+ const b=paperBounds(),k=state.grid/SIZE;
+ $('paperDimensions').textContent='外接寸法：'+format((b.x1-b.x0)*k,4)+' × '+format((b.y1-b.y0)*k,4)+' grid ／ 頂点 '+state.paper.length;
+ if(force||optionsPaper!==state.paper||optionsGrid!==state.grid||optionsTool!==state.tool){
+  optionsPaper=state.paper;optionsGrid=state.grid;optionsTool=state.tool;
+  for(const [id,n] of [['paperLeft',b.x0*k],['paperRight',b.x1*k],['paperBottom',(SIZE-b.y1)*k],['paperTop',(SIZE-b.y0)*k]])$(id).value=Number(n.toFixed(10));
+ }
+}
+export function renderPaperHandles(){
+ const group=$('paperHandles');if(!group)return;
+ group.replaceChildren();
+ if(!isPaperTool(state.tool)||state.tool==='paperRect')return;
+ const z=Math.max(state.zoom,1e-9);
+ for(let i=0;i<state.paper.length;i++){
+  const p=state.paper[i],q=state.paper[(i+1)%state.paper.length];
+  if(['paperEdge','paperInsert'].includes(state.tool)){
+   svgLine({a:p,b:q},group,'#7c3aed',2,'4 3');
+   if(state.tool==='paperEdge')el('rect',{x:(p.x+q.x)/2-5/z,y:(p.y+q.y)/2-5/z,width:10/z,height:10/z,rx:2/z,fill:'#fff',stroke:'#7c3aed','stroke-width':2,'vector-effect':'non-scaling-stroke','data-edge-handle':i},group);
+  }else el('circle',{cx:p.x,cy:p.y,r:6.5/z,fill:'#fff',stroke:state.tool==='paperRemove'?'#d97706':'#7c3aed','stroke-width':2.4,'vector-effect':'non-scaling-stroke','data-paper-vertex':i},group);
+ }
+}
 export function renderSelection(){const g=$('selection');g.replaceChildren();for(const l of selectedLines()){svgLine(l,g,'#16b866',3.6);dot(l.a,g,'#16b866',3);dot(l.b,g,'#16b866',3);} $('selectedCount').textContent=state.selected.size+'本';if($('quickSelectionCount')){$('quickSelectionCount').textContent='選択 '+state.selected.size+'本';$('quickSelectionCount').hidden=!state.selected.size;}for(const b of document.querySelectorAll('[data-needs-selection]'))b.disabled=state.selected.size<(Number(b.dataset.minSelection)||1);}
 export function renderMeasurements(){const g=$('measureLayer');g.replaceChildren();const info=$('measureInfo');info.replaceChildren();info.hidden=!state.measure;if(!state.measure)return;const rows=measureRows();if(!rows.length)info.textContent='線分を選択してください';for(const [name,value,kind=''] of rows){const row=document.createElement('div');row.className='measureRow';const title=document.createElement('div');title.className='measureLabel';title.textContent=name;const v=document.createElement('div');v.className='measureValue '+kind;v.textContent=typeof value==='number'?format(value)+' grid':value;row.append(title,v);if(typeof value==='number'&&state.exact){const s=exact(value);if(s&&s!==format(value)){const e=document.createElement('div');e.className='measureExact';e.textContent='近似式：'+s;row.append(e);}}info.append(row);}renderDimensions();}
 function renderDimensions(){const g=$('measureLayer');g.replaceChildren();const c={X:'#c78415',Y:'#2563eb',L:'#168b55'};for(const d of dimensionData()){if(d.a&&d.b)svgLine(d,g,c[d.kind],1.4,'5 3');if(d.text)label(d.pos,d.text,c[d.kind],g);}}
@@ -166,13 +217,13 @@ export function renderTransformOptions(){
  if($('rotatePaperCenter'))$('rotatePaperCenter').disabled=!state.selected.size;
 }
 let lastUITool=null;
-export function renderUI(){if(lastUITool!==state.tool){$('settings').scrollTop=0;lastUITool=state.tool;}for(const b of document.querySelectorAll('[data-tool="range"]'))b.hidden=true;renderMultiGuides();renderMultiOptions();renderRangeOptions();renderTransformOptions();for(const b of document.querySelectorAll('[data-tool]')){const active=b.dataset.tool===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-action]'))if(EDIT_TOOLS.includes(b.dataset.action)){const active=b.dataset.action===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-attribute]')){const active=b.dataset.attribute===state.attribute;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}$('activeTool').textContent=labels[state.tool]||state.tool;if($('currentToolStatus'))$('currentToolStatus').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';if(!$('transformOptions'))$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
-export function render(){const g=$('creases');g.replaceChildren();for(const l of state.lines)svgLine(l,g,colors[l.type]);renderVertices();renderSelection();renderMeasurements();drawMarks();renderConstructionPoints();renderMultiGuides();renderUI();if(!state.marks.length)$('result').textContent='';}
-export function transform(){ $('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';renderVertices();renderSelection();renderDimensions();drawMarks();renderConstructionPoints();renderMultiGuides();}
+export function renderUI(){if(lastUITool!==state.tool){$('settings').scrollTop=0;lastUITool=state.tool;}for(const b of document.querySelectorAll('[data-tool="range"]'))b.hidden=true;renderMultiGuides();renderMultiOptions();renderRangeOptions();renderTransformOptions();renderPaperOptions();renderPaperHandles();for(const b of document.querySelectorAll('[data-tool]')){const active=b.dataset.tool===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-action]'))if(EDIT_TOOLS.includes(b.dataset.action)){const active=b.dataset.action===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-attribute]')){const active=b.dataset.attribute===state.attribute;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}$('activeTool').textContent=labels[state.tool]||state.tool;if($('currentToolStatus'))$('currentToolStatus').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';if(!$('transformOptions'))$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
+export function render(){renderPaper();const g=$('creases');g.replaceChildren();for(const l of state.lines)svgLine(l,g,colors[l.type]);renderVertices();renderSelection();renderMeasurements();drawMarks();renderConstructionPoints();renderMultiGuides();renderUI();if(!state.marks.length)$('result').textContent='';}
+export function transform(){ $('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';renderVertices();renderSelection();renderDimensions();drawMarks();renderConstructionPoints();renderMultiGuides();renderPaperHandles();}
 export function local(e){const r=$('canvas').getBoundingClientRect();return pt(e.clientX-r.left,e.clientY-r.top);}
 export const paperPoint=p=>pt((p.x-state.offset.x)/state.zoom,(p.y-state.offset.y)/state.zoom);
 let lastViewport=null;
-export function fit(){const r=$('canvas').getBoundingClientRect();if(!r.width||!r.height)return;lastViewport={width:r.width,height:r.height};state.zoom=Math.min(r.width,r.height)*.9/SIZE;state.baseZoom=state.zoom;state.offset=pt((r.width-SIZE*state.zoom)/2,(r.height-SIZE*state.zoom)/2);transform();}
+export function fit(){const r=$('canvas').getBoundingClientRect();if(!r.width||!r.height)return;lastViewport={width:r.width,height:r.height};const b=paperBounds();state.zoom=Math.min(r.width/(b.x1-b.x0),r.height/(b.y1-b.y0))*.9;state.baseZoom=state.zoom;state.offset=pt(r.width/2-(b.x0+b.x1)/2*state.zoom,r.height/2-(b.y0+b.y1)/2*state.zoom);transform();}
 // Preserve the relative zoom and paper point at the canvas center on layout
 // changes. Explicit Fit still resets both (including after project load).
 export function resizeCanvas(){
@@ -182,7 +233,7 @@ export function resizeCanvas(){
  if(lastViewport.width===r.width&&lastViewport.height===r.height)return;
  const center=paperPoint(pt(lastViewport.width/2,lastViewport.height/2));
  const factor=state.zoom/state.baseZoom;
- state.baseZoom=Math.min(r.width,r.height)*.9/SIZE;
+ const b=paperBounds();state.baseZoom=Math.min(r.width/(b.x1-b.x0),r.height/(b.y1-b.y0))*.9;
  state.zoom=state.baseZoom*factor;
  state.offset=pt(r.width/2-center.x*state.zoom,r.height/2-center.y*state.zoom);
  lastViewport={width:r.width,height:r.height};

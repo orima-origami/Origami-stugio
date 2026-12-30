@@ -1,26 +1,134 @@
-// Pure geometric functions. Coordinates use a 600×600 square, y downward.
+// Coordinates use a fixed 600×600 reference grid, y downward.
+// The sheet is an independent convex polygon.
 export const SIZE=600, EPS=1e-4;
 export const pt=(x,y)=>({x,y}), add=(a,b)=>pt(a.x+b.x,a.y+b.y), sub=(a,b)=>pt(a.x-b.x,a.y-b.y), mul=(a,k)=>pt(a.x*k,a.y*k);
 export const dot=(a,b)=>a.x*b.x+a.y*b.y, cross=(a,b)=>a.x*b.y-a.y*b.x, norm=a=>Math.hypot(a.x,a.y), dist=(a,b)=>norm(sub(a,b)), normal=a=>pt(-a.y,a.x);
 export const unit=a=>norm(a)>EPS?mul(a,1/norm(a)):null;
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)), lerp=(a,b,t)=>add(a,mul(sub(b,a),t));
-export const inside=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=-EPS&&p.x<=SIZE+EPS&&p.y>=-EPS&&p.y<=SIZE+EPS;
-export const bound=p=>pt(clamp(p.x,0,SIZE),clamp(p.y,0,SIZE));
-export const line=(a,b,type='M')=>({a:bound(a),b:bound(b),type});
+export const MAX_PAPER_COORD=6000, MAX_PAPER_VERTICES=32;
+export const rectPaper=(x0=0,y0=0,x1=SIZE,y1=SIZE)=>[pt(x0,y0),pt(x1,y0),pt(x1,y1),pt(x0,y1)];
+const defaultPaper=Object.freeze(rectPaper().map(Object.freeze));
+let activePaper=defaultPaper;
+export const getPaper=()=>activePaper;
+export const signedArea=paper=>paper.reduce((sum,p,i)=>sum+cross(p,paper[(i+1)%paper.length]),0)/2;
+export function paperBounds(paper=activePaper){
+ const xs=paper.map(p=>p.x),ys=paper.map(p=>p.y);
+ return {x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)};
+}
+// All points are left of every directed edge (clockwise in screen coordinates).
+// Allow collinear subdivisions; reject concave, repeated or crossed outlines.
+export function normalizePaper(raw){
+ if(raw===undefined)return rectPaper();
+ if(!Array.isArray(raw)||raw.length<3||raw.length>MAX_PAPER_VERTICES)return null;
+ if(raw.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>MAX_PAPER_COORD||Math.abs(p.y)>MAX_PAPER_COORD))return null;
+ const paper=raw.map(p=>pt(p.x,p.y)),area=signedArea(paper);
+ if(Math.abs(area)<EPS)return null;
+ if(area<0)paper.reverse();
+ for(let i=0;i<paper.length;i++){
+  const a=paper[i],b=paper[(i+1)%paper.length],d=unit(sub(b,a));
+  if(!d||paper.some((q,j)=>j>i&&dist(q,a)<=EPS))return null;
+  if(paper.some(q=>cross(d,sub(q,a))<-EPS))return null;
+  const c=paper[(i+2)%paper.length],next=unit(sub(c,b));
+  if(!next||Math.abs(cross(d,next))<1e-10&&dot(d,next)<0)return null;
+ }
+ return paper;
+}
+export function setPaper(raw){
+ const paper=normalizePaper(raw);
+ if(!paper)throw Error('用紙の外周が不正です');
+ activePaper=Object.freeze(paper.map(Object.freeze));return activePaper;
+}
+export function samePaper(a,b){
+ return a===b||a.length===b.length&&a.every((p,i)=>dist(p,b[i])<EPS);
+}
+export const isDefaultPaper=paper=>samePaper(paper,defaultPaper);
+export function paperCenter(paper=activePaper){
+ let x=0,y=0,area=0;
+ for(let i=0;i<paper.length;i++){const a=paper[i],b=paper[(i+1)%paper.length],k=cross(a,b);area+=k;x+=(a.x+b.x)*k;y+=(a.y+b.y)*k;}
+ return pt(x/(3*area),y/(3*area));
+}
+export function inside(p,paper=activePaper,tolerance=EPS){
+ if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return false;
+ for(let i=0;i<paper.length;i++){
+  const a=paper[i],d=sub(paper[(i+1)%paper.length],a);
+  if(cross(d,sub(p,a))<-tolerance*norm(d))return false;
+ }
+ return true;
+}
+export function boundary(paper=activePaper){return paper.map((a,i)=>({a,b:paper[(i+1)%paper.length],type:'B'}));}
+export function onBoundary(p,paper=activePaper){return boundary(paper).some(l=>lineDist(p,l)<=EPS);}
+export function bound(p,paper=activePaper){
+ if(inside(p,paper,0))return pt(p.x,p.y);
+ let best=null,d=Infinity;
+ for(const edge of boundary(paper)){const q=project(p,edge),n=dist(p,q);if(n<d){best=q;d=n;}}
+ return best;
+}
+export const line=(a,b,type='M',paper=activePaper)=>({a:bound(a,paper),b:bound(b,paper),type});
+// Draft shape validation is atomic: existing creases never move or truncate.
+export function validatePaperChange(raw,lines){
+ const paper=normalizePaper(raw);
+ if(!paper||signedArea(raw)<=EPS)return {ok:false,reason:'shape'};
+ if(lines.some(l=>!inside(l.a,paper)||!inside(l.b,paper)))return {ok:false,reason:'outside'};
+ return {ok:true,paper};
+}
+export function movePaperVertex(paper,index,p){
+ return paper.map((q,i)=>i===index?pt(p.x,p.y):q);
+}
+export function movePaperEdge(paper,index,offset){
+ const a=paper[index],b=paper[(index+1)%paper.length],n=unit(normal(sub(b,a)));
+ if(!n||!Number.isFinite(offset))return paper;
+ return paper.map((p,i)=>i===index||i===(index+1)%paper.length?add(p,mul(n,offset)):p);
+}
+// The grid is a fixed coordinate system, independent of the sheet.
+export function gridBounds(paper=activePaper,extended=false){
+ const b=paperBounds(paper);
+ return extended?b:{x0:Math.max(0,b.x0),x1:Math.min(SIZE,b.x1),y0:Math.max(0,b.y0),y1:Math.min(SIZE,b.y1)};
+}
+export function gridAreaContains(p,extended=false,paper=activePaper){
+ return inside(p,paper)&&(extended||p.x>=-EPS&&p.x<=SIZE+EPS&&p.y>=-EPS&&p.y<=SIZE+EPS);
+}
+export function gridSegment(axis,value,extended=false,paper=activePaper){
+ const b=gridBounds(paper,extended);
+ if(b.x0>b.x1||b.y0>b.y1)return null;
+ const a=axis==='x'?pt(value,b.y0):pt(b.x0,value),z=axis==='x'?pt(value,b.y1):pt(b.x1,value);
+ if(axis==='x'&&(value<b.x0-EPS||value>b.x1+EPS)||axis==='y'&&(value<b.y0-EPS||value>b.y1+EPS))return null;
+ return clipSegment({a,b:z,type:'U'},paper);
+}
 export const equal=(a,b)=>dist(a,b)<EPS;
 export const sameLine=(a,b)=>(equal(a.a,b.a)&&equal(a.b,b.b))||(equal(a.a,b.b)&&equal(a.b,b.a));
 export function param(p,l){const d=sub(l.b,l.a),q=dot(d,d);return q<EPS*EPS?0:dot(sub(p,l.a),d)/q;}
 export const project=(p,l)=>lerp(l.a,l.b,clamp(param(p,l)));
 export const lineDist=(p,l)=>dist(p,project(p,l));
 export function intersection(l,m){const r=sub(l.b,l.a),s=sub(m.b,m.a),det=cross(r,s);if(Math.abs(det)<1e-10)return null;const q=sub(m.a,l.a),t=cross(q,s)/det,u=cross(q,r)/det;return t>=-1e-8&&t<=1+1e-8&&u>=-1e-8&&u<=1+1e-8?lerp(l.a,l.b,clamp(t)):null;}
-export function clip(p,dir,ray=false,type='M'){const d=unit(dir);if(!d)return null;let lo=ray?0:-Infinity,hi=Infinity;for(const k of ['x','y']){if(Math.abs(d[k])<1e-10){if(p[k]<-EPS||p[k]>SIZE+EPS)return null;continue;}const a=-p[k]/d[k],b=(SIZE-p[k])/d[k];lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));}return hi-lo>EPS?line(add(p,mul(d,lo)),add(p,mul(d,hi)),type):null;}
+// Clip a parameter interval against the convex sheet's half-planes.
+function clipInterval(p,d,lo,hi,paper){
+ for(let i=0;i<paper.length;i++){
+  const a=paper[i],edge=unit(sub(paper[(i+1)%paper.length],a));
+  const c=cross(edge,sub(p,a)),s=cross(edge,d);
+  if(Math.abs(s)<1e-12){if(c<-EPS)return null;continue;}
+  const t=-c/s;if(s>0)lo=Math.max(lo,t);else hi=Math.min(hi,t);
+  if(hi<lo)return null;
+ }
+ return [lo,hi];
+}
+export function clip(p,dir,ray=false,type='M',paper=activePaper){
+ const d=unit(dir);if(!d)return null;
+ const range=clipInterval(p,d,ray?0:-Infinity,Infinity,paper);
+ if(!range||range[1]-range[0]<=EPS)return null;
+ return line(add(p,mul(d,range[0])),add(p,mul(d,range[1])),type,paper);
+}
+export function clipSegment(l,paper=activePaper){
+ const d=sub(l.b,l.a);
+ const range=clipInterval(l.a,d,0,1,paper);
+ if(!range||norm(d)*(range[1]-range[0])<=EPS)return null;
+ return line(lerp(l.a,l.b,range[0]),lerp(l.a,l.b,range[1]),l.type,paper);
+}
 export function bisector(a,b,c){const u=unit(sub(a,b)),v=unit(sub(c,b));if(!u||!v||norm(sub(u,v))<1e-7)return null;const sum=add(u,v);return norm(sum)<1e-7?{origin:b,dir:normal(u),straight:true}:{origin:b,dir:sum,straight:false};}
 export function perpBisector(a,b,type){return clip(lerp(a,b,.5),normal(sub(b,a)),false,type);}
 export function reflect(p,a,b){const d=sub(b,a),q=dot(d,d);return q<EPS*EPS?p:sub(mul(add(a,mul(d,dot(sub(p,a),d)/q)),2),p);}
 export function rotate(p,c,degrees){const a=degrees*Math.PI/180,d=sub(p,c);return add(c,pt(d.x*Math.cos(a)-d.y*Math.sin(a),d.x*Math.sin(a)+d.y*Math.cos(a)));}
 export function splitParams(l,source,index=-1){const ts=[];const push=p=>{if(p&&lineDist(p,l)<EPS){const t=param(p,l);if(t>0&&t<1)ts.push(t);}};source.forEach((m,i)=>{if(i!==index){push(intersection(l,m));push(m.a);push(m.b);}});return ts;}
-export function segments(l,ts){const length=dist(l.a,l.b);if(length<EPS)return [];const sorted=[0,...ts.filter(t=>Number.isFinite(t)&&t>0&&t<1),1].sort((a,b)=>a-b);const keep=[0];for(const t of sorted.slice(1,-1))if((t-keep.at(-1))*length>EPS&&(1-t)*length>EPS)keep.push(t);keep.push(1);return keep.slice(1).map((t,i)=>line(lerp(l.a,l.b,keep[i]),lerp(l.a,l.b,t),l.type));}
-export function splitAll(source){const result=[];source.forEach((l,i)=>segments(l,splitParams(l,source,i)).forEach(s=>{if(!result.some(m=>m.type===s.type&&sameLine(m,s)))result.push(s);}));return result;}
-export const boundary=()=>[line(pt(0,0),pt(SIZE,0),'B'),line(pt(SIZE,0),pt(SIZE,SIZE),'B'),line(pt(SIZE,SIZE),pt(0,SIZE),'B'),line(pt(0,SIZE),pt(0,0),'B')];
-export function graph(source,{aux=false,border=false}={}){const all=splitAll([...source.filter(l=>aux||l.type!=='U'),...(border?boundary():[])]);const points=[],edges=[];const id=p=>{let i=points.findIndex(q=>equal(p,q));if(i<0){i=points.length;points.push(p);}return i;};for(const l of all){const a=id(l.a),b=id(l.b);if(a===b)continue;const e=edges.find(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a));if(e){if(l.type==='B'||e.type==='B'){e.type='B';e.conflict=false;}else if(e.type!==l.type)e.conflict=true;}else edges.push({a,b,type:l.type,conflict:false});}return{points,edges};}
-export function checkTheorem(source,mode){const g=graph(source);const bad=[],checked=[];for(let i=0;i<g.points.length;i++){const p=g.points[i];if(p.x<=EPS||p.x>=SIZE-EPS||p.y<=EPS||p.y>=SIZE-EPS)continue;const es=g.edges.filter(e=>e.a===i||e.b===i);if(!es.length)continue;checked.push(p);let valid=false;if(mode==='M'){valid=Math.abs(es.filter(e=>e.type==='M').length-es.filter(e=>e.type==='V').length)===2;}else if(es.length%2===0){const angles=es.map(e=>{const q=sub(g.points[e.a===i?e.b:e.a],p);return Math.atan2(q.y,q.x);}).sort((a,b)=>a-b);let sum=0;for(let j=0;j<angles.length;j+=2)sum+=angles[j+1]-angles[j];valid=Math.abs(sum-Math.PI)<1e-4;}if(!valid)bad.push(p);}return{bad,checked,conflict:g.edges.some(e=>e.conflict)};}
+export function segments(l,ts,paper=activePaper){const length=dist(l.a,l.b);if(length<EPS)return [];const sorted=[0,...ts.filter(t=>Number.isFinite(t)&&t>0&&t<1),1].sort((a,b)=>a-b);const keep=[0];for(const t of sorted.slice(1,-1))if((t-keep.at(-1))*length>EPS&&(1-t)*length>EPS)keep.push(t);keep.push(1);return keep.slice(1).map((t,i)=>line(lerp(l.a,l.b,keep[i]),lerp(l.a,l.b,t),l.type,paper));}
+export function splitAll(source,paper=activePaper){const result=[];source.forEach((l,i)=>segments(l,splitParams(l,source,i),paper).forEach(s=>{if(!result.some(m=>m.type===s.type&&sameLine(m,s)))result.push(s);}));return result;}
+export function graph(source,{aux=false,border=false,paper=activePaper}={}){const all=splitAll([...source.filter(l=>aux||l.type!=='U'),...(border?boundary(paper):[])],paper);const points=[],edges=[];const id=p=>{let i=points.findIndex(q=>equal(p,q));if(i<0){i=points.length;points.push(p);}return i;};for(const l of all){const a=id(l.a),b=id(l.b);if(a===b)continue;const e=edges.find(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a));if(e){if(l.type==='B'||e.type==='B'){e.type='B';e.conflict=false;}else if(e.type!==l.type)e.conflict=true;}else edges.push({a,b,type:l.type,conflict:false});}return{points,edges};}
+export function checkTheorem(source,mode){const g=graph(source);const bad=[],checked=[];for(let i=0;i<g.points.length;i++){const p=g.points[i];if(onBoundary(p))continue;const es=g.edges.filter(e=>e.a===i||e.b===i);if(!es.length)continue;checked.push(p);let valid=false;if(mode==='M'){valid=Math.abs(es.filter(e=>e.type==='M').length-es.filter(e=>e.type==='V').length)===2;}else if(es.length%2===0){const angles=es.map(e=>{const q=sub(g.points[e.a===i?e.b:e.a],p);return Math.atan2(q.y,q.x);}).sort((a,b)=>a-b);let sum=0;for(let j=0;j<angles.length;j+=2)sum+=angles[j+1]-angles[j];valid=Math.abs(sum-Math.PI)<1e-4;}if(!valid)bad.push(p);}return{bad,checked,conflict:g.edges.some(e=>e.conflict)};}

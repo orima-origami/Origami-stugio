@@ -1,17 +1,16 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state} from './state.js?v=2.6.2';
-import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary} from './geometry.js?v=2.6.2';
+import {state} from './state.js?v=2.6.3';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,gridBounds,gridAreaContains,paperBounds} from './geometry.js?v=2.6.3';
 
-const borders=boundary();
-let cacheSource=null,cacheVertices=[];
+let cacheSource=null,cachePaper=null,cacheVertices=[];
 const priority={endpoint:0,intersection:0,corner:0,'grid-line':1,grid:2,line:3};
 const candidate=(p,kind)=>({p:bound(p),kind});
 export const snapRadius=()=>state.snapTolerance/Math.max(state.zoom,1e-9);
 
 // Cache and deduplicate vertices by a tolerance-aware spatial hash.
 export function vertexData(source=state.lines){
-  if(cacheSource===source)return cacheVertices;
+  if(cacheSource===source&&cachePaper===state.paper)return cacheVertices;
   const points=[], buckets=new Map(), step=EPS;
   const key=(x,y)=>x+','+y;
   function insert(p,kind){
@@ -25,7 +24,7 @@ export function vertexData(source=state.lines){
     if(!buckets.has(k))buckets.set(k,[]);
     buckets.get(k).push(v);points.push(v);
   }
-  for(const l of borders)insert(l.a,'corner');
+  for(const l of boundary())insert(l.a,'corner');
   for(const l of source){insert(l.a,'endpoint');insert(l.b,'endpoint');}
   // A bounding box sweep skips pairs that cannot intersect.
   const boxes=source.map(l=>({l,x0:Math.min(l.a.x,l.b.x),x1:Math.max(l.a.x,l.b.x),y0:Math.min(l.a.y,l.b.y),y1:Math.max(l.a.y,l.b.y)})).sort((a,b)=>a.x0-b.x0);
@@ -37,11 +36,11 @@ export function vertexData(source=state.lines){
       const p=intersection(a.l,b.l);if(p)insert(p,'intersection');
     }
   }
-  cacheSource=source;cacheVertices=points;return points;
+  cacheSource=source;cachePaper=state.paper;cacheVertices=points;return points;
 }
 export function nearestLine(raw,includeBoundary=false){
   let best=12/Math.max(state.zoom,1e-9),index=-1;
-  const source=includeBoundary?[...state.lines,...borders]:state.lines;
+  const source=includeBoundary?[...state.lines,...boundary()]:state.lines;
   source.forEach((l,i)=>{const d=lineDist(raw,l);if(d<best){best=d;index=i;}});
   return index<0?null:{index,line:source[index]};
 }
@@ -54,23 +53,46 @@ function nearest(raw,candidates,radius){
   }
   return best;
 }
+// Grid snapping follows only the real reference grid (or its optional
+// extension). In an enlarged blank margin never clamp to a fabricated grid.
 function gridPoint(raw){
-  const step=SIZE/state.grid;
-  return candidate(pt(Math.round(raw.x/step)*step,Math.round(raw.y/step)*step),'grid');
+ const step=SIZE/state.grid,b=gridBounds(state.paper,state.gridExtended);
+ if(b.x0>b.x1||b.y0>b.y1)return null;
+ const x0=Math.ceil((b.x0-EPS)/step),x1=Math.floor((b.x1+EPS)/step),y0=Math.ceil((b.y0-EPS)/step),y1=Math.floor((b.y1+EPS)/step);
+ if(x0>x1||y0>y1)return null;
+ const ix=Math.max(x0,Math.min(x1,Math.round(raw.x/step))),iy=Math.max(y0,Math.min(y1,Math.round(raw.y/step)));
+ const rounded=pt(ix*step,iy*step);
+ if(gridAreaContains(rounded,state.gridExtended))return candidate(rounded,'grid');
+ let best=null,bestDist=Infinity;
+ // The clipped polygon may remove the closest lattice point. Search the
+ // immediate neighboring lattice instead; no phantom off-paper snap.
+ for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+  const x=ix+dx,y=iy+dy;
+  if(x<x0||x>x1||y<y0||y>y1)continue;
+  const p=pt(x*step,y*step);
+  if(!gridAreaContains(p,state.gridExtended))continue;
+  const d=dist(raw,p);
+  if(d<bestDist-EPS){best=candidate(p,'grid');bestDist=d;}
+ }
+ return best;
 }
-// Calculate only grid crossings near the projected cursor.
+// Calculate only real grid crossings near the projected cursor.
 function gridCrossings(l,p,radius){
-  const d=sub(l.b,l.a),step=SIZE/state.grid,cs=[];
-  for(const k of ['x','y']){
-    if(Math.abs(d[k])<EPS)continue;
-    const min=Math.max(0,Math.ceil((p[k]-radius-EPS)/step));
-    const max=Math.min(state.grid,Math.floor((p[k]+radius+EPS)/step));
-    for(let i=min;i<=max;i++){
-      const t=(i*step-l.a[k])/d[k];
-      if(t>=-1e-9&&t<=1+1e-9)cs.push(candidate(lerp(l.a,l.b,Math.max(0,Math.min(1,t))),'grid-line'));
-    }
+ const d=sub(l.b,l.a),step=SIZE/state.grid,cs=[],b=gridBounds(state.paper,state.gridExtended);
+ if(b.x0>b.x1||b.y0>b.y1)return cs;
+ for(const k of ['x','y']){
+  if(Math.abs(d[k])<EPS)continue;
+  const min=Math.max(Math.ceil((b[k+'0']-EPS)/step),Math.ceil((p[k]-radius-EPS)/step));
+  const max=Math.min(Math.floor((b[k+'1']+EPS)/step),Math.floor((p[k]+radius+EPS)/step));
+  for(let i=min;i<=max;i++){
+   const t=(i*step-l.a[k])/d[k];
+   if(t>=-1e-9&&t<=1+1e-9){
+    const q=lerp(l.a,l.b,Math.max(0,Math.min(1,t)));
+    if(gridAreaContains(q,state.gridExtended))cs.push(candidate(q,'grid-line'));
+   }
   }
-  return cs;
+ }
+ return cs;
 }
 export function snapOnLineInfo(raw,l){
   const p=project(raw,l);
@@ -82,7 +104,7 @@ export function snapOnLineInfo(raw,l){
     }
   }
   if(state.snapLines){
-    for(const m of [...state.lines,...borders]){
+    for(const m of [...state.lines,...boundary()]){
       const q=intersection(l,m);
       if(q&&dist(q,p)<=radius+EPS)cs.push(candidate(project(q,l),'intersection'));
     }
@@ -97,8 +119,8 @@ export function translationAnchor(raw,l){
   if(!state.snap)return p;
   const candidates=[candidate(l.a,'endpoint'),candidate(l.b,'endpoint')];
   if(state.snapGrid){
-    for(const c of gridCrossings(l,p,SIZE*2)){
-      if(dist(c.p,gridPoint(c.p).p)<=EPS)candidates.push(c);
+    for(const c of gridCrossings(l,p,dist(l.a,l.b)+EPS)){
+      const g=gridPoint(c.p);if(g&&dist(c.p,g.p)<=EPS)candidates.push(c);
     }
   }
   return nearest(p,candidates,Infinity).p;
@@ -112,9 +134,10 @@ export function snapPointInfo(raw,{source=state.lines,preferGrid=false}={}){
     if(v&&dist(raw,v.p)<=Math.min(radius,5/state.zoom))return v;
     if(v)cs.push(v);
   }
-  if(state.snapGrid)cs.push(gridPoint(raw));
+  const grid=state.snapGrid?gridPoint(raw):null;
+  if(grid)cs.push(grid);
   if(state.snapLines){
-    for(const l of [...source,...borders]){
+    for(const l of [...source,...boundary()]){
       const p=project(raw,l);
       if(dist(raw,p)>radius)continue;
       projections.push(candidate(p,'line'));
@@ -124,12 +147,12 @@ export function snapPointInfo(raw,{source=state.lines,preferGrid=false}={}){
   const exact=nearest(raw,cs,radius);
   if(exact)return exact;
   // Always-grid translation does not fall back to an arbitrary projection.
-  if(preferGrid&&state.snapGrid&&state.gridAlways)return gridPoint(raw);
+  if(preferGrid&&grid&&state.gridAlways&&gridAreaContains(raw,state.gridExtended))return grid;
   const projection=nearest(raw,projections,radius);
   if(projection)return projection;
   // Preserve V2.0 grid workflow: when grid snapping is enabled,
   // even a tap far from a grid point goes to the nearest grid point.
-  return state.snapGrid&&state.gridAlways?gridPoint(raw):{p:bound(raw),kind:'free'};
+  return grid&&state.gridAlways&&gridAreaContains(raw,state.gridExtended)?grid:{p:bound(raw),kind:'free'};
 }
 export function snapPoint(raw,options){
   const result=snapPointInfo(raw,options);state.snapTarget=result;return result.p;
@@ -144,11 +167,11 @@ export function snapOnLine(raw,l){
 // the entire drawing for each selected endpoint on every pointer move.
 function snapBins(items,bounds){
   const step=SIZE/16, buckets=new Map();
-  const range=(lo,hi)=>[
-    Math.max(0,Math.floor(lo/step)),Math.min(16,Math.floor(hi/step))
+  const b=paperBounds(),range=(lo,hi,k)=>[
+    Math.max(Math.floor(b[k+'0']/step),Math.floor(lo/step)),Math.min(Math.floor(b[k+'1']/step),Math.floor(hi/step))
   ];
   for(const item of items){
-    const b=bounds(item),[x0,x1]=range(b.x0,b.x1),[y0,y1]=range(b.y0,b.y1);
+    const b=bounds(item),[x0,x1]=range(b.x0,b.x1,'x'),[y0,y1]=range(b.y0,b.y1,'y');
     for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){
       const key=x+':'+y;
       if(!buckets.has(key))buckets.set(key,[]);
@@ -156,7 +179,7 @@ function snapBins(items,bounds){
     }
   }
   return (p,r)=>{
-    const [x0,x1]=range(p.x-r,p.x+r),[y0,y1]=range(p.y-r,p.y+r),hits=new Set();
+    const [x0,x1]=range(p.x-r,p.x+r,'x'),[y0,y1]=range(p.y-r,p.y+r,'y'),hits=new Set();
     for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)
       for(const item of buckets.get(x+':'+y)||[])hits.add(item);
     return hits;
@@ -188,11 +211,11 @@ export function translationSnap(context,rawOffset){
   if(!state.snap||!inside(desired))return {offset,snap};
   const radius=snapRadius();
   const grid=state.snapGrid?gridPoint(desired):null;
-  const gridActive=!!grid&&(state.gridAlways||dist(grid.p,desired)<=radius);
+  const gridActive=!!grid&&(state.gridAlways&&gridAreaContains(desired,state.gridExtended)||dist(grid.p,desired)<=radius);
   if(gridActive){offset=sub(grid.p,anchor);snap=grid;}
   if(!state.snapLines&&!state.snapVertices)return {offset,snap};
   if(state.snapLines&&!context.lineQuery){
-    context.lineQuery=snapBins([...targets,...borders],l=>({
+    context.lineQuery=snapBins([...targets,...boundary()],l=>({
       x0:Math.min(l.a.x,l.b.x),x1:Math.max(l.a.x,l.b.x),
       y0:Math.min(l.a.y,l.b.y),y1:Math.max(l.a.y,l.b.y)
     }));

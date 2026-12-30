@@ -1,12 +1,13 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.6.2';
-import {dist,pt} from './geometry.js?v=2.6.2';
-import {$,rangeSelectionActive,rangeSelectionTools} from './ui.js?v=2.6.2';
-import * as v from './view.js?v=2.6.2';
-import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.6.2';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.6.2';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.6.2';
+import {state} from './state.js?v=2.6.3';
+import {dist,pt} from './geometry.js?v=2.6.3';
+import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool} from './ui.js?v=2.6.3';
+import * as v from './view.js?v=2.6.3';
+import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.6.3';
+import {beginPaperDrag,previewPaperDrag,finishPaperDrag} from './paper-tool.js?v=2.6.3';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.6.3';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap} from './tools.js?v=2.6.3';
 
 export const PEN_LOCK_MS=8000;
 const TAP_SLOP=4; // CSS pixels, independent of paper zoom
@@ -23,10 +24,10 @@ export function bindInput(){
   let gesture=null,active=null,tap=null,gestureBlocked=false,penTimer=null;
   // Capture a revision at drag start so cancelling, changing mode or replacing
   // the drawing mid-drag cannot commit a stale selection on pointer release.
-  const selectionCurrent=input=>input.kind===state.tool&&input.rangeRevision===state.rangeRevision&&input.lineSource===state.lines&&input.startZoom===state.zoom&&input.startOffset.x===state.offset.x&&input.startOffset.y===state.offset.y;
+  const selectionCurrent=input=>input.kind===state.tool&&input.rangeRevision===state.rangeRevision&&input.lineSource===state.lines&&input.paperSource===state.paper&&input.startZoom===state.zoom&&input.startOffset.x===state.offset.x&&input.startOffset.y===state.offset.y;
   const rangeCurrent=input=>input.range&&selectionCurrent(input);
-  const groupTap=input=>rangeSelectionTools.includes(input.kind)||input.kind==='perpMulti'||input.kind==='delete'||input.kind==='mergePoint'||EDIT_TOOLS.includes(input.kind);
-  const dragState=p=>({startScreen:p,rangeRevision:state.rangeRevision,lineSource:state.lines,startZoom:state.zoom,startOffset:{...state.offset}});
+  const groupTap=input=>isPaperTool(input.kind)||rangeSelectionTools.includes(input.kind)||input.kind==='perpMulti'||input.kind==='delete'||input.kind==='mergePoint'||EDIT_TOOLS.includes(input.kind);
+  const dragState=p=>({startScreen:p,rangeRevision:state.rangeRevision,lineSource:state.lines,paperSource:state.paper,startZoom:state.zoom,startOffset:{...state.offset}});
   const canTouch=()=>fingerAllowed(state.inputMode,state.penDown,state.lastPenAt,performance.now());
   function notePen(){
     state.lastPenAt=performance.now();clearTimeout(penTimer);inputStatus();
@@ -36,6 +37,8 @@ export function bindInput(){
   function clearGesturePreview(){v.clearPreview();}
   function beginGesture(e,p){
     const start=v.paperPoint(p),input={id:e.pointerId,kind:state.tool,start,last:p,pointerType:e.pointerType,...dragState(p),travelled:false,translation:translationDragActive()};
+    if(isPaperTool(input.kind))input.paperDrag=beginPaperDrag(start);
+    if(input.paperDrag){v.clearPreview();return input;}
     if(input.kind==='perpMulti')input.endpoint=beginMultiEndpointDrag(start);
     if(input.endpoint){
       v.clearPreview();
@@ -52,6 +55,7 @@ export function bindInput(){
   function move(e,p){
     if(active?.id===e.pointerId){
       track(active,p);
+      if(active.paperDrag){if(selectionCurrent(active)&&active.travelled)previewPaperDrag(active.paperDrag,v.paperPoint(p));return;}
       if(active.endpoint){if(selectionCurrent(active)&&active.travelled)previewMultiEndpointDrag(active.endpoint,v.paperPoint(p));return;}
       if(active.range){if(rangeCurrent(active)&&active.travelled)rangePreview(active.start,v.paperPoint(p));return;}
       if(active.translation){if(selectionCurrent(active)&&active.grab)previewTranslationDrag(active.grab,v.paperPoint(p));return;}
@@ -62,6 +66,12 @@ export function bindInput(){
   }
   function finishEdit(input,p){
     if(input.kind!==state.tool||(groupTap(input)&&!selectionCurrent(input))){clearGesturePreview();return;}
+    if(input.paperDrag){
+      const distance=dist(input.startScreen,p);
+      if(selectionCurrent(input)&&distance>=TAP_SLOP)finishPaperDrag(input.paperDrag,v.paperPoint(p));
+      else if(!input.travelled)click(input.start);
+      clearGesturePreview();return;
+    }
     if(input.endpoint){
       const distance=dist(input.startScreen,p);
       if(selectionCurrent(input)&&distance>=TAP_SLOP)finishMultiEndpointDrag(input.endpoint,v.paperPoint(p));
@@ -82,7 +92,7 @@ export function bindInput(){
       else if(!input.travelled&&distance<TAP_SLOP)translationDragTap(input.start);
       clearGesturePreview();return;
     }
-    if(['perpMulti','delete','mergePoint'].includes(input.kind)&&(input.travelled||distance>=TAP_SLOP)){clearGesturePreview();return;}
+    if((isPaperTool(input.kind)||['perpMulti','delete','mergePoint'].includes(input.kind))&&(input.travelled||distance>=TAP_SLOP)){clearGesturePreview();return;}
     if(input.kind!=='pan'){
       click(v.paperPoint(p));
       // Mouse hover remains useful. On touch/pen release, remove only the
@@ -126,7 +136,8 @@ export function bindInput(){
       }
       if(tap?.id===e.pointerId&&touches.size===1&&!gestureBlocked&&canTouch()){
         track(tap,p);
-        if(tap.endpoint){if(selectionCurrent(tap)&&tap.travelled)previewMultiEndpointDrag(tap.endpoint,v.paperPoint(p));}
+        if(tap.paperDrag){if(selectionCurrent(tap)&&tap.travelled)previewPaperDrag(tap.paperDrag,v.paperPoint(p));}
+        else if(tap.endpoint){if(selectionCurrent(tap)&&tap.travelled)previewMultiEndpointDrag(tap.endpoint,v.paperPoint(p));}
         else if(tap.range){if(rangeCurrent(tap)&&tap.travelled)rangePreview(tap.start,v.paperPoint(p));}
         else if(tap.translation){if(selectionCurrent(tap)&&tap.grab)previewTranslationDrag(tap.grab,v.paperPoint(p));}
         else if(tap.kind==='pan'){state.offset.x+=p.x-tap.last.x;state.offset.y+=p.y-tap.last.y;v.transform();}

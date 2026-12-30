@@ -1,6 +1,6 @@
 // Pure geometric transforms and atomic placement. Never clamp before validating.
-import {SIZE,EPS,pt,add,sub,mul,dist,inside,line,rotate,reflect,sameLine,param,clamp,lerp} from './geometry.js?v=2.6.2';
-import {prepareGeometryEdit,prepareOverwrite,samePattern,overlapLength} from './topology.js?v=2.6.2';
+import {SIZE,EPS,pt,add,sub,mul,dist,inside,line,rotate,reflect,sameLine,param,clamp,lerp,gridBounds,gridSegment,lineDist} from './geometry.js?v=2.6.3';
+import {prepareGeometryEdit,prepareOverwrite,samePattern,overlapLength} from './topology.js?v=2.6.3';
 export const EDIT_TOOLS=['copy','move','mirror','rotate','rotateMove'];
 export const MAX_COPIES=36;
 export function gridOffset(x,y,grid){
@@ -65,17 +65,19 @@ export function planPlacement(original,indices,transformed,{move=false,overwrite
 
 // The grid's visible horizontal/vertical lines can be full reflection axes.
 // Keep the hit radius in screen pixels, independent of zoom and snap mode.
-export function nearestGridAxis(raw,grid,zoom,orientation='both'){
+export function nearestGridAxis(raw,grid,zoom,orientation='both',extended=false){
  if(!inside(raw)||!Number.isInteger(grid)||grid<1||!['both','vertical','horizontal'].includes(orientation))return null;
- const step=SIZE/grid,limit=12/Math.max(zoom,1e-9);
- const x=clamp(Math.round(raw.x/step),0,grid)*step,y=clamp(Math.round(raw.y/step),0,grid)*step;
- const options=[];
- if(orientation!=='horizontal')options.push({d:Math.abs(raw.x-x),axis:line(pt(x,0),pt(x,SIZE),'U')});
- if(orientation!=='vertical')options.push({d:Math.abs(raw.y-y),axis:line(pt(0,y),pt(SIZE,y),'U')});
- // At an exact crossing vertical is the deterministic default; the explicit
- // orientation options can always disambiguate it.
- const best=options.reduce((a,b)=>b.d<a.d-EPS?b:a);
- return best.d<limit?best.axis:null;
+ const step=SIZE/grid,limit=12/Math.max(zoom,1e-9),bounds=gridBounds(undefined,extended),options=[];
+ for(const k of ['x','y']){
+  if(k==='x'&&orientation==='horizontal'||k==='y'&&orientation==='vertical')continue;
+  const lo=Math.ceil((bounds[k+'0']-EPS)/step),hi=Math.floor((bounds[k+'1']+EPS)/step);
+  if(lo>hi)continue;
+  const i=clamp(Math.round(raw[k]/step),lo,hi);
+  const axis=gridSegment(k,i*step,extended);
+  if(axis)options.push({axis,d:lineDist(raw,axis)});
+ }
+ const best=options.reduce((a,b)=>!a||b.d<a.d-EPS?b:a,null);
+ return best&&best.d<limit?best.axis:null;
 }
 // Return only the portions not already covered by collinear segments.
 // The endpoints and attributes of the covering lines are left intact.

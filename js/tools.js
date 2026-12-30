@@ -1,23 +1,24 @@
-import {state,copy,replaceLines,selectedLines} from './state.js?v=2.6.2';
-import * as g from './geometry.js?v=2.6.2';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.2';
-import {isMultiTool} from './multidivision.js?v=2.6.2';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.2';
-import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.2';
-import * as v from './view.js?v=2.6.2';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.2';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.2';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.2';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,defaultRangeMode,creaseTypeLabels} from './ui.js?v=2.6.2';
+import {state,copy,replaceLines,selectedLines} from './state.js?v=2.6.3';
+import * as g from './geometry.js?v=2.6.3';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.6.3';
+import {isMultiTool} from './multidivision.js?v=2.6.3';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.6.3';
+import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.6.3';
+import * as v from './view.js?v=2.6.3';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.6.3';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.6.3';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.6.3';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.6.3';
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,clip,line,inside,sameLine,segments,splitParams,bisector,perpBisector,reflect,rotate,splitAll}=g;
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement,nearestGridAxis} from './edit-transform.js?v=2.6.2';
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.6.3';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement,nearestGridAxis} from './edit-transform.js?v=2.6.3';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
 const rangeActive=()=>rangeSelectionActive(state.tool,state.pending);
 const effectiveTypes=()=>state.tool==='typeSelect'?state.rangeTypes:['M','V','U'];
 const constructionTools=['bisector','angleMulti','perpBisector','perpMulti','perpendicular','parallel','divide','ratio','split'];
-export const persistentTool=tool=>constructionTools.includes(tool)||isEditTool(tool);
+export const persistentTool=tool=>constructionTools.includes(tool)||isEditTool(tool)||isPaperTool(tool);
 function selectionHint(){
  const tool=state.tool;
  if(rangeActive()){
@@ -41,6 +42,7 @@ export function cancel(){
  const hadSelection=state.selected.size>0;
  state.selected.clear();state.rangeMode=defaultRangeMode(state.tool);state.moveRangeOnly=false;
  resetPending();v.renderRangeOptions();v.renderTransformOptions();
+ if(isPaperTool(state.tool))v.renderPaperOptions(true);
  v.renderSelection();v.renderMeasurements();
  if(state.tool==='mergePoint'){
   // A point-deletion operation is persistent like Move. Clear the
@@ -54,7 +56,7 @@ export function setTool(tool){
  if(tool==='range')tool='multi';
  if(tool!==state.tool){
   state.moveRangeOnly=false;state.rangeMode=defaultRangeMode(tool);
-  if(constructionTools.includes(tool)||['draw','extend','delete','mergePoint'].includes(tool)){
+  if(constructionTools.includes(tool)||isPaperTool(tool)||['draw','extend','delete','mergePoint'].includes(tool)){
    state.selected.clear();v.renderSelection();v.renderMeasurements();
   }
  }
@@ -154,7 +156,7 @@ function mirrorAxis(raw){
   if(hit)return hit.line; // Preserve existing line selection priority.
  }
  if(!state.showGrid||mode==='points')return null;
- return nearestGridAxis(raw,state.grid,state.zoom,mode==='gridV'?'vertical':mode==='gridH'?'horizontal':'both');
+ return nearestGridAxis(raw,state.grid,state.zoom,mode==='gridV'?'vertical':mode==='gridH'?'horizontal':'both',state.gridExtended);
 }
 const readNumber=id=>{const raw=$(id)?.value;return raw!=null&&String(raw).trim()!==''?Number(raw):NaN;};
 const isMoving=()=>state.tool==='move'||state.tool==='rotateMove';
@@ -364,7 +366,7 @@ export function applyNumericPlacement(){
 export function rotateAboutPaperCenter(){
  const s=state.pending||operationSource();
  if(!s?.source||!['rotate','rotateMove'].includes(state.tool))return;
- commitPlacement(s,getSpec(s,pt(SIZE/2,SIZE/2)));
+ commitPlacement(s,getSpec(s,g.paperCenter()));
 }
 function editSourceTap(raw){
  const hit=nearestLine(raw);
@@ -447,7 +449,7 @@ function previewMergePoint(raw){
 export function click(raw){
  try{commitClick(raw);}finally{v.renderConstructionPoints();v.renderMultiGuides();}
 }
-function commitClick(raw){const tool=state.tool;if(tool==='pan')return;
+function commitClick(raw){const tool=state.tool;if(tool==='pan')return;if(isPaperTool(tool)){clickPaper(raw);return;}
  if(tool==='mergePoint'){clickMergePoint(raw);return;}
  if(tool==='typeSelect'){
   const hit=nearestLine(raw);
@@ -474,7 +476,7 @@ function commitClick(raw){const tool=state.tool;if(tool==='pan')return;
  if(['perpBisector','perpendicular','parallel'].includes(tool)){if(s.guide){const q=snapOnLine(raw,s.guide);if(!s.first){s.first=q;status('作図範囲の終点を指定');return;}addOne(line(s.first,q,state.attribute));return;}if(!s.points.length){s.points.push(p);status(tool==='perpBisector'?'2点目を指定':'基準となる線分を選択');return;}if(tool==='perpBisector'){s.guide=perpBisector(s.points[0],p,state.attribute);if(!s.guide){status('異なる2点を指定');return;}s.points.push(p);}else{const hit=nearestLine(raw,true);if(!hit){status('基準線分を選択してください');return;}s.ref=hit.line;const d=sub(hit.line.b,hit.line.a);s.guide=clip(s.points[0],tool==='perpendicular'?normal(d):d,false,state.attribute);if(!s.guide){status('作図できません');return;}}status('作図範囲の始点を指定');return;}
 }
 function bisectorRay(b,raw){let d=b.dir;if(b.straight&&dot(sub(raw,b.origin),d)<0)d=mul(d,-1);return clip(b.origin,d,true,state.attribute);}
-function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(!inside(raw)&&tool!=='mergePoint')return;if(tool==='mergePoint'){previewMergePoint(raw);return;}if(isMultiTool(tool)){previewMulti(raw);return;}
+function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(isPaperTool(tool)){previewPaper(raw);return;}if(!inside(raw)&&tool!=='mergePoint')return;if(tool==='mergePoint'){previewMergePoint(raw);return;}if(isMultiTool(tool)){previewMulti(raw);return;}
  if(tool==='typeSelect'||tool==='chain'){
   const hit=nearestLine(raw);
   if(hit)previewSelectionHits(tool==='typeSelect'?attributeIndices(state.lines,hit.line.type):connectedHits(hit.index));
