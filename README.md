@@ -1,6 +1,15 @@
-# Origami Studio V2.7.10
+# Origami Studio V2.8.0
 
 iPadのApple Pencilとタッチ操作に対応する、オリジナルの折り紙展開図エディターです。外部ライブラリ・ビルド・サーバーは不要です（JavaScript ES Modulesを使うので、HTTP(S)で開いてください）。
+
+## V2.8.0 日本語・英語対応
+- 画面上部の言語選択（日本語 / English）から、再読み込みせずに表示言語を変更できます。初期言語は日本語です。ツール、設定、計測、解析、操作案内、ファイル入出力画面、アプリ内の確認・警告文、ツールチップとアクセシビリティラベルを対象にしました。
+- 表示文言用の辞書（`js/i18n-en.js`）と切替処理（`js/i18n.js`）を分離。原文（日本語キー）と動的数値を保持し、今後の言語追加を容易にします。未知のメッセージは原文のまま表示します。外部翻訳サービスや通信は使用しません。
+- 言語は既存のlocalStorage設定（`origami_input_v2`）に保存します。ページ更新・再起動時に前回の言語を復元します。バックアップで設定を復元すると言語も復元されます（旧版・未対応言語の場合は現在の設定を維持）。作品・ファイル名、保存データの座標と属性、作図途中の確定点、選択、Undo/Redo、用紙・グリッド設定は変更しません。言語変更時にはまだ確定していないポインタードラッグのみ中断します。保存形式とキーはV2.7.10と互換です。
+- 更新ZIP：ルート4ファイル、js内30ファイル（2個追加）、任意のtests内21ファイル。既存ファイルの削除は不要。既存機能と翻訳・切替・保存復元を含む434件の自動テストに合格。実ブラウザのレンダリング、iPad Safariの操作感、英語の長いラベルによる画面レイアウトは未検証です。ブラウザ固有のエラー文やユーザーが付けた名前は翻訳しません。
+
+### English quick start
+Origami Studio is a crease-pattern editor for iPad, Apple Pencil, touch and mouse. Choose **English** using the language selector in the header. The preference is saved locally. Language changes do not alter the drawing, user-defined names or undo history. Serve the files over HTTP(S), for example with GitHub Pages. No installation or external translation service is needed. Run `npm test` for automated tests.
 
 ## V2.7.10 用紙外周との交点処理を統一
 - 「交点で自動分割」がONの場合、新規作図・延長・各作図・移動・コピー・対称コピー・回転・折り線頂点移動で、折り線同士と同様に表示中の用紙の有限な辺との交点で折り線を分割します。新たな辺や変更された辺と既存折り線の交点も対象にします。山折り・谷折り・補助線の属性と用紙外部分の長さ、外周の頂点数や用紙の形状は維持します。交点が既存端点や角と一致するときは重複分割しません。

@@ -256,3 +256,11 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid
 @media(max-height:500px) and (orientation:landscape){
  .precisionDivision{flex:1 0 225px}
 }
+
+/* V2.8.0: language preference; localized labels can wrap without clipping. */
+#languageSelect{min-height:42px;max-width:115px;border:1px solid var(--border);border-radius:7px;background:var(--panel2);color:var(--text);font:inherit;padding:5px 7px}
+html[lang=en] .sub button,html[lang=en] .section button,html[lang=en] .section label,html[lang=en] .measureLabel{overflow-wrap:anywhere;white-space:normal}
+html[lang=en] .section select{max-width:100%}
+html[lang=en] #currentToolStatus{white-space:normal}
+html[lang=en] .menu{min-width:205px}
+@media(max-width:600px){#languageSelect{min-height:40px;max-width:98px;font-size:12px}}
