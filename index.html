@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.7.6"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.7.7"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.7.6</span><span id="projectName">無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.7.7</span><span id="projectName">無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示" aria-controls="tools" aria-expanded="true" title="ツールパネル">☰</button>
   <button id="singleSelect" data-tool="select" aria-pressed="false" title="線分を1本選択">単一選択</button>
@@ -23,11 +23,26 @@
   <button data-attribute="U" class="aux" aria-pressed="false"><i></i>補助線</button>
  </div>
  <div class="quickGroup quickView" role="group" aria-label="作図補助">
-  <button id="gridQuick" aria-pressed="true" title="グリッド表示の切替">格子</button>
   <button id="snapQuick" aria-pressed="true" title="スナップの切替">吸着</button>
   <button data-action="cancel" id="quickCancel" title="選択・途中の操作を解除">操作取消</button>
  </div>
  <button id="focusToggle" aria-pressed="false" aria-controls="tools settings" title="左右のパネルを一括表示・非表示">集中表示</button>
+</div>
+<div id="precisionBar" role="toolbar" aria-label="グリッド・ルーペ設定">
+ <div class="precisionFlags" role="group" aria-label="グリッド表示">
+  <label id="gridQuick" class="precisionCheck" title="グリッド表示の切替"><input id="showGrid" type="checkbox" checked>格子</label>
+  <label id="gridExtendQuick" class="precisionCheck" title="グリッドを用紙全体に延長"><input id="gridExtended" type="checkbox">全体に延長</label>
+ </div>
+ <div class="precisionDivision" role="group" aria-label="共通グリッド分割数">
+  <label for="division">共通分割</label><input id="division" type="number" min="1" max="128" step="1" value="16" inputmode="numeric">
+  <button id="divisionHalf" title="分割数を半分にする（四捨五入）" aria-label="分割数を半分にする">÷2</button>
+  <input id="divisionSlider" type="range" min="1" max="128" step="1" value="16" aria-label="共通グリッド分割数">
+  <button id="divisionDouble" title="分割数を2倍にする" aria-label="分割数を2倍にする">×2</button>
+ </div>
+ <div class="precisionLoupe" role="group" aria-label="ドラッグ中の拡大ルーペ">
+  <label id="loupeQuick" class="precisionCheck" title="ドラッグ中の拡大ルーペの切替"><input type="checkbox" id="showLoupe" checked>ルーペ</label>
+  <select id="loupeZoom" aria-label="ルーペ倍率"><option value="2">2倍</option><option value="3" selected>3倍</option><option value="4">4倍</option></select>
+ </div>
 </div>
 <div id="favoriteBar" role="toolbar" aria-label="お気に入りツール">
  <span class="favoriteLabel" aria-hidden="true">★</span>
@@ -137,11 +152,8 @@
   <p id="placementStatus" class="placementStatus" aria-live="polite"></p>
  </div><button data-action="cancel">操作取消</button></section>
   <details class="section" open><summary>グリッド・スナップ</summary>
-   <label for="division">共通分割数</label><input id="division" type="number" min="1" max="128" value="16">
-   <label class="check"><input id="showGrid" type="checkbox" checked>グリッド表示</label>
    <label class="check"><input id="allowOutside" type="checkbox" checked>用紙外にも作図・配置</label>
    <label for="gridMode">グリッド基準</label><select id="gridMode"><option value="paper" selected>用紙に追従</option><option value="fixed">固定（従来）</option></select>
-   <label class="check"><input id="gridExtended" type="checkbox">グリッドを用紙全体に延長</label>
    <label class="check"><input id="showVertices" type="checkbox" checked>頂点・交点表示</label>
    <div id="vertexLegend" class="vertexLegend"><span><i></i>端点</span><span><i></i>交点（用紙の辺を含む）</span></div>
    <label class="check"><input id="showConstructionPoints" type="checkbox" checked>作図中の選択点マーク</label>
@@ -176,9 +188,6 @@
   <div id="result" aria-live="polite"></div>
   <details class="section" id="workspaceSettings"><summary>画面・操作設定</summary>
    <label for="panelLayout">左右パネルの配置</label><select id="panelLayout"><option value="normal">ツール左・設定右（従来）</option><option value="swapped">ツール右・設定左</option></select>
-   <label class="check"><input type="checkbox" id="showLoupe" checked>ドラッグ中の拡大ルーペ</label>
-   <label for="loupeZoom">ルーペ倍率</label><select id="loupeZoom"><option value="2">2倍</option><option value="3" selected>3倍</option><option value="4">4倍</option></select>
-   <p class="inputNote">指・ペンで作図点や頂点、用紙などをドラッグ中に表示します。</p>
    <label class="check"><input type="checkbox" id="showFavorites" checked>お気に入りツールを表示</label>
    <div class="favoriteSlots">
     <label for="favoriteSlot0">1番目</label><select id="favoriteSlot0"></select>
@@ -231,7 +240,7 @@
  <div class="dialogActions"><button id="exportCancel">キャンセル</button><button id="exportApply" class="primary" disabled>ファイル出力</button></div>
 </dialog>
 <script type="module">
-import('./js/main.js?v=2.7.6').catch(error => {
+import('./js/main.js?v=2.7.7').catch(error => {
   console.error('Origami Studio startup:', error);
   document.getElementById('status').textContent = '起動エラー：' + (error?.message || String(error));
 });
