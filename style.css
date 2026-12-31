@@ -273,3 +273,17 @@ html[lang^="zh"] .section select,html[lang=ko] .section select{max-width:100%}
 html[lang^="zh"] #currentToolStatus,html[lang=ko] #currentToolStatus{white-space:normal}
 html[lang^="zh"] .menu button,html[lang=ko] .menu button{white-space:normal;overflow-wrap:anywhere}
 #languageSelect:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* V2.9.0: compact local analysis, independent of the current drawing tool. */
+#analysisPanel summary{font-weight:700}
+#analysisPanel #result{margin:0 0 8px;overflow-wrap:anywhere}
+#analysisPanel .inputNote{margin:8px 0;overflow-wrap:anywhere}
+#analysisPanel .analysisNav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:6px;margin:8px 0}
+#analysisPosition{text-align:center;font-variant-numeric:tabular-nums}
+#analysisPanel button{width:100%;min-height:42px;white-space:normal;overflow-wrap:anywhere}
+#analysisDetail,#analysisCounts{border-radius:6px;background:var(--bg);padding:4px 8px}
+#analysisDetail{margin:8px 0 12px}
+.analysisRow{padding:5px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.analysisRow:last-child{border-bottom:0}
+.analysisName{font-size:11px;color:var(--muted)}
+.analysisValue{font-size:13px;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.5}
