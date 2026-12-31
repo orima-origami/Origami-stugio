@@ -1,5 +1,5 @@
-import {getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems} from './geometry.js?v=2.7.1';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.7.1';
+import {getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems} from './geometry.js?v=2.7.2';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.7.2';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.
@@ -21,8 +21,8 @@ export const state={
  get paper(){return getPaper();},set paper(value){setPaper(value);},get papers(){return getPapers();},get paperGrids(){return getGrids();},gridMode:'paper',preservePaperShape:true,get activePaperIndex(){return getPaperIndex();},gridExtended:false,allowOutside:true,
  lines:[], selected:new Set(), undo:[], redo:[], tool:'draw', attribute:'M', pending:null, marks:[], analysisModes:[], analysisReports:{},
  projectId:null, projectName:'無題', grid:16, showGrid:true, snap:true,
- autoSplit:false, overwriteLines:true, alternateFolds:true, angleParts:3, perpParts:3, showConstructionPoints:true, showVertices:true, snapVertices:true, snapGrid:true, snapLines:true, gridAlways:true, snapTolerance:12, snapTarget:null, inputMode:'auto', lastPenAt:-Infinity, penDown:false,
- rangeTypes:['M','V','U'], rangeExpand:false, rangeHit:'cross', rangeMode:'replace', rangeRevision:0, chainSameType:false, moveRangeOnly:false,
+ autoSplit:false, overwriteLines:true, alternateFolds:true, angleParts:3, perpParts:3, showConstructionPoints:true, showVertices:true, snapVertices:true, snapGrid:true, snapLines:true, gridAlways:true, snapTolerance:12, snapPriority:"balanced", showSnapTarget:true, angleSnap:false, angleStep:45, snapTarget:null, inputMode:'auto', lastPenAt:-Infinity, penDown:false,
+ rangeTypes:['M','V','U'], rangeExpand:false, rangeHit:'cross', rangeMode:'replace', rangeRevision:0, chainSameType:false, chainMode:"straight", moveRangeOnly:false,
  measure:true, dimensions:true, exact:true, zoom:1, baseZoom:1, offset:{x:0,y:0}
 };
 // Analysis is a session overlay, not part of the saved crease geometry or

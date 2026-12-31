@@ -1,13 +1,13 @@
-import {EDIT_TOOLS} from './edit-transform.js?v=2.7.1';
-import {state,selectedLines,currentGridDomains,refreshAnalysis} from './state.js?v=2.7.1';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.7.1';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.7.1';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.7.1';
-import {vertexData} from './snap.js?v=2.7.1';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.7.1';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.7.1';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.7.1';
-import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.7.1';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.7.2';
+import {state,selectedLines,currentGridDomains,refreshAnalysis} from './state.js?v=2.7.2';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.7.2';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.7.2';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.7.2';
+import {vertexData} from './snap.js?v=2.7.2';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.7.2';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.7.2';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.7.2';
+import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.7.2';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -84,13 +84,20 @@ export function renderMultiOptions(){
  $('alternateFolds').disabled=!['M','V'].includes(state.attribute);
 }
 export function clearPreview(restorePersistent=true){preview().replaceChildren();if($('placementStatus'))$('placementStatus').textContent='';state.snapTarget=null;$('snapStatus').textContent='';if(restorePersistent){renderConstructionPoints();renderMultiGuides();}}
-const snapLabels={endpoint:'端点',intersection:'交点','boundary-intersection':'用紙の辺との交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点','grid-step':'グリッド単位の移動',line:'線分上',guide:'作図ガイド上'};
+const snapLabels={endpoint:'端点',intersection:'交点','boundary-intersection':'用紙の辺との交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点','grid-step':'グリッド単位の移動',line:'線分上',guide:'作図ガイド上',angle:'角度吸着'};
 export function renderSnapTarget(){
   const target=state.snapTarget;
   if(!state.snap||!target||target.kind==='free'){ $('snapStatus').textContent='';return; }
-  $('snapStatus').textContent=snapLabels[target.kind]||'';
-  const p=target.p,r=7/state.zoom;
-  el('circle',{cx:p.x,cy:p.y,r,fill:'none',stroke:'#008ba5','stroke-width':1.8,'vector-effect':'non-scaling-stroke'},preview());
+  $('snapStatus').textContent=(snapLabels[target.kind]||'')+(Number.isFinite(target.angle)?' '+target.angle+'°':'');
+  if(!state.showSnapTarget)return;
+  const p=target.p,r=8/state.zoom,grid=['grid','grid-line','grid-step'].includes(target.kind),guide=['guide','angle'].includes(target.kind);
+  const color=grid?'#2563eb':guide?'#a855f7':'#008ba5';
+  const group=el('g',{'data-snap-kind':target.kind,'pointer-events':'none'},preview());
+  if(target.targetLine)svgLine(target.targetLine,group,color,2.7,'4 3');
+  const shape={fill:'none',stroke:color,'stroke-width':2,'vector-effect':'non-scaling-stroke'};
+  if(grid)el('rect',{x:p.x-r,y:p.y-r,width:2*r,height:2*r,rx:1/state.zoom,...shape},group);
+  else el('circle',{cx:p.x,cy:p.y,r,...shape},group);
+  el('path',{d:'M'+(p.x-r/2)+' '+p.y+'h'+r+'M'+p.x+' '+(p.y-r/2)+'v'+r,...shape},group);
 }
 let lastVertexSource=null,lastVertexZoom=null,lastVertexVisibility=null,lastVertexPaper=null;
 export function renderVertices(){
@@ -282,6 +289,7 @@ export function renderRangeOptions(){
   b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
  }
  if(types)types.hidden=state.tool!=='typeSelect';
+ if($('chainMode'))$('chainMode').value=state.chainMode;
  if($('chainSameType'))$('chainSameType').checked=state.chainSameType;
  for(const [attr,key] of [['range-hit','rangeHit'],['range-mode','rangeMode']]){
   for(const b of document.querySelectorAll('[data-'+attr+']')){

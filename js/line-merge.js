@@ -2,7 +2,7 @@
 // The geometric epsilon is in paper coordinates, not the pointer hit radius.
 // A crossing through a segment's interior counts as a junction even when
 // automatic intersection splitting is disabled.
-import {EPS,validWorkPoint,dist,sub,dot,lineDist,line} from './geometry.js?v=2.7.1';
+import {EPS,validWorkPoint,dist,sub,dot,lineDist,line} from './geometry.js?v=2.7.2';
 
 const sides=['a','b'];
 const opposite=s=>s==='a'?'b':'a';
@@ -79,7 +79,7 @@ export function mergeAtPoint(source,p){
 // connection against the entire original drawing, so unselected branches
 // or crossing lines protect their vertices. Multiple disjoint chains are
 // committed once and retain unmergeable selected segments.
-export function mergeSelectedLines(source,selection){
+export function mergeSelectedLines(source,selection,{protectedEdges=[]}={}){
  const selected=new Set([...selection].filter(i=>Number.isInteger(i)&&i>=0&&i<source.length));
  if(selected.size<2)return fail('noMerge');
  const adjacency=new Map(),seenLinks=new Set(),checkedEnds=new Set();
@@ -90,6 +90,7 @@ export function mergeSelectedLines(source,selection){
  for(const i of selected){
   for(const side of sides){
    if(checkedEnds.has(i+':'+side))continue;
+   if(protectedEdges.some(l=>lineDist(source[i][side],l)<=EPS))continue;
    const r=inspectMergePoint(source,source[i][side]);
    if(!r.ok||!r.indices.every(j=>selected.has(j)))continue;
    const [a,b]=r.ends;

@@ -1,5 +1,5 @@
-import {SIZE,dist,lerp,sub,unit,normal,mul,add} from './geometry.js?v=2.7.1';
-import {state,selectedLines} from './state.js?v=2.7.1';
+import {SIZE,dist,lerp,sub,unit,normal,mul,add} from './geometry.js?v=2.7.2';
+import {state,selectedLines} from './state.js?v=2.7.2';
 export const format=(v,n=6)=>String(Number(v.toFixed(n)));
 const gcd=(a,b)=>b?gcd(b,a%b):Math.abs(a)||1;
 function fraction(v){for(let d=1;d<=256;d++){const n=Math.round(v*d);if(Math.abs(v-n/d)<1e-8){const g=gcd(n,d);return[n/g,d/g];}}return null;}

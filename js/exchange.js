@@ -1,8 +1,8 @@
 // Interchange formats, independent of UI/storage. Screen coordinates: y down.
 // ORIPA CP: https://www.mitani.cs.tsukuba.ac.jp/ja/oripa/index.html
 // FOLD 1.2: https://edemaine.github.io/fold/doc/spec.html
-import {SIZE,EPS,MAX_PAPERS,pt,dist,sub,cross,dot,norm,validWorkPoint,normalizePapers,rectPaper,graph,inside,asPapers,boundary,lineDist,sameLine,segments,param} from './geometry.js?v=2.7.1';
-import {overlapLength} from './topology.js?v=2.7.1';
+import {SIZE,EPS,MAX_PAPERS,pt,dist,sub,cross,dot,norm,validWorkPoint,normalizePapers,rectPaper,graph,inside,asPapers,boundary,lineDist,sameLine,segments,param} from './geometry.js?v=2.7.2';
+import {overlapLength} from './topology.js?v=2.7.2';
 export const MAX_EXCHANGE_BYTES=10*1024*1024;
 export const MAX_EXCHANGE_EDGES=8000;
 const CP_TYPES=['U','B','M','V'];
@@ -216,7 +216,7 @@ function exportGraph(lines,papers,aux){
 }
 export function makeFOLD(lines,papers,{aux=true}={}){
  const g=exportGraph(lines,papers,aux);
- return {file_spec:1.2,file_creator:'Origami Studio V2.7.1',file_classes:['singleModel'],frame_classes:['creasePattern'],vertices_coords:g.points.map(p=>[p.x/SIZE,1-p.y/SIZE]),edges_vertices:g.edges.map(e=>[e.a,e.b]),edges_assignment:g.edges.map(e=>e.type==='U'?'F':e.type),edges_foldAngle:g.edges.map(e=>e.type==='M'?-180:e.type==='V'?180:0)};
+ return {file_spec:1.2,file_creator:'Origami Studio V2.7.2',file_classes:['singleModel'],frame_classes:['creasePattern'],vertices_coords:g.points.map(p=>[p.x/SIZE,1-p.y/SIZE]),edges_vertices:g.edges.map(e=>[e.a,e.b]),edges_assignment:g.edges.map(e=>e.type==='U'?'F':e.type),edges_foldAngle:g.edges.map(e=>e.type==='M'?-180:e.type==='V'?180:0)};
 }
 export function validateCPBoundary(papers){
  // CP has no vertex indices with which to distinguish touching sheets.

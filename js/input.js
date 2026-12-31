@@ -1,13 +1,13 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.7.1';
-import {dist,pt} from './geometry.js?v=2.7.1';
-import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool,longPressCopy} from './ui.js?v=2.7.1';
-import * as v from './view.js?v=2.7.1';
-import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.7.1';
-import {beginPaperDrag,previewPaperDrag,finishPaperDrag,passivePaperSelection} from './paper-tool.js?v=2.7.1';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.7.1';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap,previewLongPressCopy,finishLongPressCopy} from './tools.js?v=2.7.1';
+import {state} from './state.js?v=2.7.2';
+import {dist,pt} from './geometry.js?v=2.7.2';
+import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool,longPressCopy} from './ui.js?v=2.7.2';
+import * as v from './view.js?v=2.7.2';
+import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.7.2';
+import {beginPaperDrag,previewPaperDrag,finishPaperDrag,passivePaperSelection} from './paper-tool.js?v=2.7.2';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.7.2';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap,previewLongPressCopy,finishLongPressCopy,beginVertexDrag,previewVertexDrag,finishVertexDrag} from './tools.js?v=2.7.2';
 
 export const PEN_LOCK_MS=8000;
 export const COPY_HOLD_MS=400;
@@ -27,7 +27,7 @@ export function bindInput(){
   // the drawing mid-drag cannot commit a stale selection on pointer release.
   const selectionCurrent=input=>input.kind===state.tool&&input.rangeRevision===state.rangeRevision&&input.lineSource===state.lines&&input.paperSource===state.paper&&input.startZoom===state.zoom&&input.startOffset.x===state.offset.x&&input.startOffset.y===state.offset.y;
   const rangeCurrent=input=>input.range&&selectionCurrent(input);
-  const groupTap=input=>isPaperTool(input.kind)||rangeSelectionTools.includes(input.kind)||input.kind==='perpMulti'||input.kind==='delete'||input.kind==='mergePoint'||EDIT_TOOLS.includes(input.kind);
+  const groupTap=input=>isPaperTool(input.kind)||rangeSelectionTools.includes(input.kind)||input.kind==='perpMulti'||input.kind==='delete'||input.kind==='mergePoint'||input.kind==='vertexMove'||EDIT_TOOLS.includes(input.kind);
   const dragState=p=>({startScreen:p,rangeRevision:state.rangeRevision,lineSource:state.lines,paperSource:state.paper,startZoom:state.zoom,startOffset:{...state.offset}});
   const canTouch=()=>fingerAllowed(state.inputMode,state.penDown,state.lastPenAt,performance.now());
   function notePen(){
@@ -59,6 +59,7 @@ export function bindInput(){
     const start=v.paperPoint(p),input={id:e.pointerId,kind:state.tool,start,last:p,pointerType:e.pointerType,...dragState(p),travelled:false,translation:translationDragActive()};
     if(isPaperTool(input.kind))input.paperDrag=beginPaperDrag(start);
     if(input.paperDrag){v.clearPreview();return input;}
+    if(input.kind==='vertexMove'){v.clearPreview();input.vertexDrag=beginVertexDrag(start);if(input.vertexDrag)previewVertexDrag(input.vertexDrag,start);return input;}
     if(input.kind==='perpMulti')input.endpoint=beginMultiEndpointDrag(start);
     if(input.endpoint){
       v.clearPreview();
@@ -84,6 +85,7 @@ export function bindInput(){
       track(active,p);
       if(active.holdCancelled||active.held)return;
       if(active.paperDrag){if(selectionCurrent(active)&&active.travelled)previewPaperDrag(active.paperDrag,v.paperPoint(p));return;}
+      if(active.kind==='vertexMove'){if(selectionCurrent(active)&&active.travelled&&active.vertexDrag)previewVertexDrag(active.vertexDrag,v.paperPoint(p));return;}
       if(active.endpoint){if(selectionCurrent(active)&&active.travelled)previewMultiEndpointDrag(active.endpoint,v.paperPoint(p));return;}
       if(active.range){if(rangeCurrent(active)&&active.travelled)rangePreview(active.start,v.paperPoint(p));return;}
       if(active.translation){if(selectionCurrent(active)&&active.grab)previewTranslationDrag(active.grab,v.paperPoint(p));return;}
@@ -110,6 +112,12 @@ export function bindInput(){
       const distance=dist(input.startScreen,p);
       if(selectionCurrent(input)&&distance>=TAP_SLOP)finishPaperDrag(input.paperDrag,v.paperPoint(p));
       else if(!input.travelled)click(input.start);
+      clearGesturePreview();return;
+    }
+    if(input.kind==='vertexMove'){
+      const distance=dist(input.startScreen,p);
+      if(input.vertexDrag&&distance>=TAP_SLOP)finishVertexDrag(input.vertexDrag,v.paperPoint(p));
+      else if(!input.travelled&&distance<TAP_SLOP)click(input.start);
       clearGesturePreview();return;
     }
     if(input.endpoint){
@@ -179,6 +187,7 @@ export function bindInput(){
         track(tap,p);
         if(tap.holdCancelled||tap.held)return;
         if(tap.paperDrag){if(selectionCurrent(tap)&&tap.travelled)previewPaperDrag(tap.paperDrag,v.paperPoint(p));}
+        else if(tap.kind==='vertexMove'){if(selectionCurrent(tap)&&tap.travelled&&tap.vertexDrag)previewVertexDrag(tap.vertexDrag,v.paperPoint(p));}
         else if(tap.endpoint){if(selectionCurrent(tap)&&tap.travelled)previewMultiEndpointDrag(tap.endpoint,v.paperPoint(p));}
         else if(tap.range){if(rangeCurrent(tap)&&tap.travelled)rangePreview(tap.start,v.paperPoint(p));}
         else if(tap.translation){if(selectionCurrent(tap)&&tap.grab)previewTranslationDrag(tap.grab,v.paperPoint(p));}

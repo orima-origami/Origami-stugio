@@ -1,22 +1,23 @@
-import {state,copy,replaceLines,selectedLines,currentGridDomains} from './state.js?v=2.7.1';
-import * as g from './geometry.js?v=2.7.1';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.7.1';
-import {isMultiTool} from './multidivision.js?v=2.7.1';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.7.1';
-import {nearestLine,vertexData,snapPoint,snapOnLine,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.7.1';
-import * as v from './view.js?v=2.7.1';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.7.1';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.7.1';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.7.1';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.7.1';
+import {state,copy,replaceLines,selectedLines,currentGridDomains} from './state.js?v=2.7.2';
+import * as g from './geometry.js?v=2.7.2';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.7.2';
+import {isMultiTool} from './multidivision.js?v=2.7.2';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.7.2';
+import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.7.2';
+import * as v from './view.js?v=2.7.2';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.7.2';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.7.2';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.7.2';
+import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.7.2';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.7.2';
 const workArea=()=>g.workPaper(state.allowOutside);
 const inside=p=>g.inside(p,workArea());
 const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
 const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.7.1';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.7.1';
-import {nearestDomainAxis} from './paper-grid.js?v=2.7.1';
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.7.2';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.7.2';
+import {nearestDomainAxis} from './paper-grid.js?v=2.7.2';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -62,7 +63,7 @@ export function setTool(tool){
  if(tool==='paperSelect')tool='paperMove';
  if(tool!==state.tool){
   state.moveRangeOnly=false;state.rangeMode=defaultRangeMode(tool);
-  if(constructionTools.includes(tool)||isPaperTool(tool)||['draw','extend','delete','mergePoint'].includes(tool)){
+  if(constructionTools.includes(tool)||isPaperTool(tool)||['draw','extend','delete','mergePoint','vertexMove'].includes(tool)){
    state.selected.clear();v.renderSelection();v.renderMeasurements();
   }
  }
@@ -97,6 +98,11 @@ export function setMoveRangeOnly(on){
  if(state.tool!=='move'||translationMode()!=='drag')return;
  state.moveRangeOnly=!!on;state.rangeRevision++;v.clearPreview();v.renderRangeOptions();status(selectionHint());
 }
+export function setChainMode(mode){
+ if(!['straight','network'].includes(mode))return;
+ state.chainMode=mode;state.rangeRevision++;v.clearPreview();v.renderRangeOptions();
+ if(state.tool==='chain'||rangeActive())status(selectionHint());
+}
 export function setChainSameType(on){
  state.chainSameType=!!on;state.rangeRevision++;v.clearPreview();v.renderRangeOptions();
  if(state.tool==='chain'||rangeActive())status(selectionHint());
@@ -107,9 +113,9 @@ export function selectByAttribute(type){
 }
 let chainCache=null;
 function connectedHits(index){
- if(chainCache?.source===state.lines&&chainCache.index===index&&chainCache.sameType===state.chainSameType)return chainCache.hits;
- const hits=chainIndices(state.lines,index,{sameType:state.chainSameType});
- chainCache={source:state.lines,index,sameType:state.chainSameType,hits};
+ if(chainCache?.source===state.lines&&chainCache.index===index&&chainCache.sameType===state.chainSameType&&chainCache.mode===state.chainMode)return chainCache.hits;
+ const hits=chainIndices(state.lines,index,{sameType:state.chainSameType,mode:state.chainMode});
+ chainCache={source:state.lines,index,sameType:state.chainSameType,mode:state.chainMode,hits};
  return hits;
 }
 export function setAttribute(type){state.attribute=type;v.renderUI();}
@@ -159,7 +165,7 @@ function divideAt(s,points){const original=state.lines[s.index];const parts=segm
 function count(id,min,max,fallback){const n=Math.max(min,Math.min(max,Math.round(Number($(id).value)||fallback)));$(id).value=n;return n;}
 function rangeParams(l,a,b){const n=count('divideCount',2,128,3),x=g.param(a,l),y=g.param(b,l);return Array.from({length:n+1},(_,i)=>Math.min(x,y)+Math.abs(y-x)*i/n);}
 function newPending(){return state.pending||(state.pending={points:[]});}
-function getPoint(raw){return snapPoint(raw);}
+function getPoint(raw){return state.tool==='draw'&&state.pending?.points?.length?snapDrawPoint(raw,state.pending.points[0]):snapPoint(raw);}
 const translationMode=()=>{const mode=$('translationMethod')?.value;return ['drag','points','numeric'].includes(mode)?mode:'points';};
 const mirrorMode=()=>{
  const mode=$('mirrorMethod')?.value;
@@ -176,7 +182,7 @@ function mirrorAxis(raw){
 }
 const readNumber=id=>{const raw=$(id)?.value;return raw!=null&&String(raw).trim()!==''?Number(raw):NaN;};
 const isMoving=()=>state.tool==='move'||state.tool==='rotateMove';
-export const isEditTool=tool=>ops.includes(tool)||tool==='delete'||tool==='mergePoint';
+export const isEditTool=tool=>ops.includes(tool)||tool==='delete'||tool==='mergePoint'||tool==='vertexMove';
 const moveDragHint=()=>state.moveRangeOnly?'タップで個別選択・解除、ドラッグで範囲選択（優先OFFで移動）':'タップで選択・解除、線分ドラッグで移動、空白ドラッグで範囲選択（空白タップで全解除）';
 function operationHint(){
  if(longPressCopy(state.tool)){
@@ -502,15 +508,59 @@ function nearestMergePoint(raw){
  mergePointCache={source:state.lines,p:hit,result:inspectMergePoint(state.lines,hit)};
  return mergePointCache;
 }
-function finishMerge(result,continuePoint=false){
- if(!result.ok){status(mergeErrors[result.reason]||mergeErrors.noMerge);return false;}
+function finishMerge(result,continuePoint=false,all=false){
+ if(!result.ok){status(all?'削除できる不要な分割点がありません':mergeErrors[result.reason]||mergeErrors.noMerge);return false;}
  const msg='分割点を'+result.removedPoints+'箇所削除（'+result.mergedCount+'本に統合）';
  // No automatic global re-splitting: the approved vertices have no other
  // incident creases. Preserve every untouched line and record one Undo.
  // A single-point deletion leaves no selected lines; bulk merge keeps its selection.
- finish(result.lines,continuePoint?[]:result.selection,msg);
+ finish(result.lines,continuePoint||all?[]:result.selection,msg);
  if(continuePoint)status(msg+'。次の分割点をタップ');
  else if(ops.includes(state.tool))completeEdit(msg);
+ return true;
+}
+const vertexErrors={missing:'折り線の端点をドラッグしてください',unsplit:'接続する線分を交点で分割してから移動してください',boundary:'用紙の外周は用紙ツールで移動してください',collapse:'線分の長さが0になるため移動できません',outside:'作図可能範囲外には移動できません',conflict:'折り線が重複するため移動できません',noop:'移動していません'};
+let vertexEditCache=null;
+function vertexEditHit(raw){
+ let hit=null,best=12/Math.max(state.zoom,1e-9);
+ // Pick actual crease endpoints. Unsplit crossings get a protected marker.
+ for(const {p,kind} of vertexData()){
+  if(kind==='corner'&&!state.lines.some(l=>dist(p,l.a)<=EPS||dist(p,l.b)<=EPS))continue;
+  const d=dist(p,raw);if(d<best){best=d;hit=p;}
+ }
+ if(!hit)return null;
+ if(vertexEditCache?.source===state.lines&&vertexEditCache.p===hit)return vertexEditCache;
+ vertexEditCache={source:state.lines,p:hit,context:inspectVertex(state.lines,hit)};
+ return vertexEditCache;
+}
+function previewVertex(raw){
+ const hit=vertexEditHit(raw);if(!hit)return;
+ const c=hit.context;
+ if(c.ok)for(const e of c.ends)v.highlight(state.lines[e.index]);
+ v.mark(hit.p,c.ok?'#16b866':'#d97706');
+}
+export function beginVertexDrag(raw){
+ const hit=vertexEditHit(raw);
+ if(!hit?.context.ok){status(vertexErrors[hit?.context.reason||'missing']);return null;}
+ // Preserve the offset from the picked endpoint; no jump on a near hit.
+ return {...hit.context,grabOffset:sub(hit.p,raw)};
+}
+function vertexPlacement(context,raw,autoSplit){
+ const p=snapPoint(add(raw,context.grabOffset),{source:context.targets});
+ return {p,result:planVertexMove(context,p,{allowOutside:state.allowOutside,autoSplit})};
+}
+export function previewVertexDrag(context,raw){
+ v.clearPreview();
+ const {p,result}=vertexPlacement(context,raw,false),color=result.ok?'#16a34a':'#d97706';
+ for(const l of result.previewLines||[])v.svgLine(l,v.preview(),color,2.8,'5 3');
+ v.mark(p,color);v.renderSnapTarget();
+ status(result.ok?'接続する'+context.ends.length+'本の折り線を移動（離して確定）':vertexErrors[result.reason]);
+}
+export function finishVertexDrag(context,raw){
+ if(context.source!==state.lines)return false;
+ const {result}=vertexPlacement(context,raw,state.autoSplit);
+ if(!result.ok){status(vertexErrors[result.reason]);return false;}
+ finish(result.lines,[],'頂点を移動しました'+(result.splitCount?'（自動分割：+'+result.splitCount+'本）':'')+'。'+hints.vertexMove);
  return true;
 }
 function clickMergePoint(raw){
@@ -532,6 +582,7 @@ export function click(raw){
 }
 function commitClick(raw){const tool=state.tool;if(tool==='pan')return;if(isPaperTool(tool)){clickPaper(raw);return;}
  if(tool==='mergePoint'){clickMergePoint(raw);return;}
+ if(tool==='vertexMove'){const hit=vertexEditHit(raw);status(hit?.context.ok?hints.vertexMove:vertexErrors[hit?.context.reason||'missing']);return;}
  if(tool==='typeSelect'){
   const hit=nearestLine(raw);
   if(hit)selectByAttribute(hit.line.type);
@@ -557,7 +608,7 @@ function commitClick(raw){const tool=state.tool;if(tool==='pan')return;if(isPape
  if(['perpBisector','perpendicular','parallel'].includes(tool)){if(s.guide){const q=snapOnLine(raw,s.guide);if(!s.first){s.first=q;status('作図範囲の終点を指定');return;}addOne(line(s.first,q,state.attribute));return;}if(!s.points.length){s.points.push(p);status(tool==='perpBisector'?'2点目を指定':'基準となる線分を選択');return;}if(tool==='perpBisector'){s.guide=perpBisector(s.points[0],p,state.attribute);if(!s.guide){status('異なる2点を指定');return;}s.points.push(p);}else{const hit=nearestLine(raw,true);if(!hit){status('基準線分を選択してください');return;}s.ref=hit.line;const d=sub(hit.line.b,hit.line.a);s.guide=clip(s.points[0],tool==='perpendicular'?normal(d):d,false,state.attribute);if(!s.guide){status('作図できません');return;}}status('作図範囲の始点を指定');return;}
 }
 function bisectorRay(b,raw){let d=b.dir;if(b.straight&&dot(sub(raw,b.origin),d)<0)d=mul(d,-1);return clip(b.origin,d,true,state.attribute);}
-function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(isPaperTool(tool)){previewPaper(raw);return;}if(!inside(raw)&&!['mergePoint','divide','ratio','split','select','multi','typeSelect','chain','delete'].includes(tool))return;if(tool==='mergePoint'){previewMergePoint(raw);return;}if(isMultiTool(tool)){previewMulti(raw);return;}
+function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(isPaperTool(tool)){previewPaper(raw);return;}if(tool==='vertexMove'){previewVertex(raw);return;}if(!inside(raw)&&!['mergePoint','divide','ratio','split','select','multi','typeSelect','chain','delete'].includes(tool))return;if(tool==='mergePoint'){previewMergePoint(raw);return;}if(isMultiTool(tool)){previewMulti(raw);return;}
  if(tool==='typeSelect'||tool==='chain'){
   const hit=nearestLine(raw);
   if(hit)previewSelectionHits(tool==='typeSelect'?attributeIndices(state.lines,hit.line.type):connectedHits(hit.index));
@@ -590,7 +641,7 @@ function rangeHits(a,b){
  // including any stored boundary edges. Partial filters are explicit.
  const allowed=effectiveTypes();
  const types=allowed.length===3?null:allowed;
- const key=allowed.join('')+':'+state.chainSameType;
+ const key=allowed.join('')+':'+state.chainSameType+':'+state.chainMode;
  if(!rangeChainCache||rangeChainCache.source!==state.lines||rangeChainCache.key!==key){
   rangeChainCache={source:state.lines,key,chains:new Map()};
  }
@@ -598,7 +649,7 @@ function rangeHits(a,b){
   const cache=rangeChainCache.chains;
   if(!cache.has(i)){
    if(cache.size>=64)cache.delete(cache.keys().next().value);
-   cache.set(i,chainIndices(state.lines,i,{sameType:state.chainSameType,types}));
+   cache.set(i,chainIndices(state.lines,i,{sameType:state.chainSameType,types,mode:state.chainMode}));
   }
   return cache.get(i);
  };
@@ -639,6 +690,7 @@ function applySelection(hits,description){
 }
 export function edit(action){
  if(action==='mergeSelected'){finishMerge(mergeSelectedLines(state.lines,state.selected));return;}
+ if(action==='mergeAll'){finishMerge(mergeSelectedLines(state.lines,state.lines.map((_,i)=>i),{protectedEdges:g.boundary()}),false,true);return;}
  if(ops.includes(action)){startOperation(action);return;}
  resetPending();
  if(action==='all'||action==='none'){

@@ -1,9 +1,9 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state,currentGridDomains} from './state.js?v=2.7.1';
-import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper} from './geometry.js?v=2.7.1';
+import {state,currentGridDomains} from './state.js?v=2.7.2';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper,clip} from './geometry.js?v=2.7.2';
 
-import {nearestDomainPoint,domainCrossings,domainContains,domainsAt} from './paper-grid.js?v=2.7.1';
+import {nearestDomainPoint,domainCrossings,domainContains,domainsAt} from './paper-grid.js?v=2.7.2';
 
 const vertexCaches=[{},{}];
 const priority={endpoint:0,intersection:0,'boundary-intersection':0,corner:0,'grid-line':1,grid:2,line:3};
@@ -61,6 +61,20 @@ export function nearestLine(raw,includeBoundary=false){
   source.forEach((l,i)=>{const d=lineDist(raw,l);if(d<best){best=d;index=i;}});
   return index<0?null:{index,line:source[index]};
 }
+const vertexKinds=new Set(['endpoint','intersection','boundary-intersection','corner']);
+function preference(c,mode=state.snapPriority){
+ if(mode==='vertex')return vertexKinds.has(c.kind)?0:1;
+ if(mode==='grid')return ['grid','grid-line'].includes(c.kind)?0:1;
+ if(mode==='line')return c.kind==='line'||c.kind==='grid-line'||c.fromLine?0:1;
+ return 0;
+}
+function preferred(raw,candidates,radius){
+ if(state.snapPriority==='balanced')return nearest(raw,candidates,radius);
+ const eligible=candidates.filter(c=>dist(raw,c.p)<=radius);
+ if(!eligible.length)return null;
+ const rank=eligible.reduce((min,c)=>Math.min(min,preference(c)),Infinity);
+ return nearest(raw,eligible.filter(c=>preference(c)===rank),radius);
+}
 function nearest(raw,candidates,radius){
   let best=null,d=Infinity;
   for(const c of candidates){
@@ -92,11 +106,11 @@ export function snapOnLineInfo(raw,l){
   if(state.snapLines){
     for(const m of [...state.lines,...boundary()]){
       const q=intersection(l,m);
-      if(q&&dist(q,p)<=radius+EPS)cs.push(candidate(project(q,l),m.type==='B'||l.type==='B'?'boundary-intersection':'intersection'));
+      if(q&&dist(q,p)<=radius+EPS)cs.push({...candidate(project(q,l),m.type==='B'||l.type==='B'?'boundary-intersection':'intersection'),fromLine:true});
     }
   }
   if(state.snapGrid)cs.push(...gridCrossings(l,p,radius));
-  return nearest(p,cs,radius)||{p,kind:'guide'};
+  return preferred(p,cs,radius)||{p,kind:'guide'};
 }
 // Grab an exact feature rather than a free midpoint between grid points.
 // Snapping an arbitrary midpoint to the lattice shifts the real endpoints.
@@ -119,7 +133,7 @@ export function snapPointInfo(raw,{source=state.lines,preferGrid=false}={}){
   if(state.snapVertices){
     const v=nearest(raw,vertexData(source).filter(v=>inside(v.p,area)),radius);
     // A very close real vertex takes precedence over the grid.
-    if(v&&dist(raw,v.p)<=Math.min(radius,5/state.zoom))return v;
+    if(state.snapPriority==='balanced'&&v&&dist(raw,v.p)<=Math.min(radius,5/state.zoom))return v;
     if(v)cs.push(v);
   }
   const grid=state.snapGrid?gridPoint(raw):null;
@@ -128,9 +142,13 @@ export function snapPointInfo(raw,{source=state.lines,preferGrid=false}={}){
     for(const l of [...source,...boundary()]){
       const p=project(raw,l);
       if(dist(raw,p)>radius||!inside(p,area))continue;
-      projections.push(candidate(p,'line'));
-      if(state.snapGrid)cs.push(...gridCrossings(l,p,radius));
+      projections.push({...candidate(p,'line'),targetLine:l});
+      if(state.snapGrid)cs.push(...gridCrossings(l,p,radius).map(c=>({...c,targetLine:l})));
     }
+  }
+  if(state.snapPriority!=='balanced'){
+    const result=preferred(raw,[...cs,...(preferGrid&&grid&&state.gridAlways&&inGrid(raw)?[]:projections)],radius);
+    if(result)return result;
   }
   const exact=nearest(raw,cs,radius);
   if(exact)return exact;
@@ -141,6 +159,17 @@ export function snapPointInfo(raw,{source=state.lines,preferGrid=false}={}){
   // Preserve V2.0 grid workflow: when grid snapping is enabled,
   // even a tap far from a grid point goes to the nearest grid point.
   return grid&&state.gridAlways&&inGrid(raw)?grid:{p:bound(raw,area),kind:'free'};
+}
+// Angle snap applies only to the second point of a two-point crease.
+export function snapDrawPoint(raw,origin){
+ if(!state.snap||!state.angleSnap||!origin)return snapPoint(raw);
+ const step=state.angleStep*Math.PI/180,d=sub(raw,origin);
+ if(dist(raw,origin)<EPS)return snapPoint(raw);
+ const angle=Math.round(Math.atan2(d.y,d.x)/step)*step;
+ const ray=clip(origin,pt(Math.cos(angle),Math.sin(angle)),true,state.attribute,workPaper(state.allowOutside));
+ const result=ray?snapOnLineInfo(raw,ray):{p:origin,kind:'guide'};
+ state.snapTarget={...result,kind:result.kind==='guide'?'angle':result.kind,angle:((Math.round(angle*180/Math.PI*10)/10)%360+360)%360};
+ return result.p;
 }
 export function snapPoint(raw,options){
   const result=snapPointInfo(raw,options);state.snapTarget=result;return result.p;
@@ -235,7 +264,7 @@ export function translationSnap(context,rawOffset){
         const projected=project(rawPoint,l),d=dist(rawPoint,projected);
         if(d>radius||!inside(projected,workPaper(state.allowOutside)))continue;
         if(!gridActive){
-          const next={rank:0,d,correction:d,offset:sub(projected,feature),snap:{p:projected,kind:'line'}};
+          const next={rank:0,d,correction:d,offset:sub(projected,feature),snap:{p:projected,kind:'line',targetLine:l}};
           if(betterLine(bestLine,next))bestLine=next;
           continue;
         }
@@ -264,7 +293,7 @@ export function translationSnap(context,rawOffset){
           // there is a suitable crossing. For mixed/diagonal selections
           // the closest of equally valid crossings wins.
           const rank=both?0:1+(aligned?Number(context.horizontal&&!yGrid)+Number(context.vertical&&!xGrid):0);
-          const next={rank,d:rawDistance,correction:gridDistance,offset:sub(c.p,feature),snap:c};
+          const next={rank,d:rawDistance,correction:gridDistance,offset:sub(c.p,feature),snap:{...c,targetLine:l}};
           if(betterLine(bestLine,next))bestLine=next;
         }
         // No precise crossing nearby: leave the ordinary grid fallback.
@@ -275,6 +304,13 @@ export function translationSnap(context,rawOffset){
   // Close real vertices take priority; otherwise the nearest finite segment
   // may snap to a valid crossing (or freely to the line with grid inactive).
   const vertexWins=bestVertex&&(!bestLine||bestVertex.d<=Math.min(radius,5/state.zoom)||bestVertex.d<=bestLine.d+EPS);
-  const chosen=vertexWins?bestVertex:bestLine;
+  let chosen=vertexWins?bestVertex:bestLine;
+  if(state.snapPriority==='vertex')chosen=bestVertex||bestLine;
+  if(state.snapPriority==='line')chosen=bestLine||bestVertex;
+  if(state.snapPriority==='grid'&&gridActive)return {offset,snap};
+  if(state.snapPriority==='nearest'){
+    const gridCandidate=gridActive?{d:dist(desired,grid.p),offset,snap}:null;
+    chosen=[bestVertex,bestLine,gridCandidate].filter(Boolean).sort((a,b)=>a.d-b.d)[0];
+  }
   return chosen?{offset:chosen.offset,snap:chosen.snap}:{offset,snap};
 }
