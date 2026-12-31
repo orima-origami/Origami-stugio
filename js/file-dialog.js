@@ -1,9 +1,9 @@
 // Preview/confirmation dialogs. No live geometry mutation before confirmation.
-import {$,status} from './ui.js?v=2.7.8';
-import {prepareCreaseImport,commitCreaseImport,projectData,download,exportName} from './storage.js?v=2.7.8';
-import {makeCP,makeFOLD,validateCPBoundary,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.8';
-import {exportTarget,imagePlan,imageSVG,pngBlob} from './image-export.js?v=2.7.8';
-import {SIZE,contentBounds} from './geometry.js?v=2.7.8';
+import {$,status} from './ui.js?v=2.7.9';
+import {prepareCreaseImport,commitCreaseImport,projectData,download,exportName} from './storage.js?v=2.7.9';
+import {makeCP,makeFOLD,validateCPBoundary,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.9';
+import {exportTarget,imagePlan,imageSVG,pngBlob} from './image-export.js?v=2.7.9';
+import {SIZE,contentBounds} from './geometry.js?v=2.7.9';
 
 let importSession=null,importReadId=0,exportSession=null,exportBusy=false;
 const message=(id,text='')=>{$(id).textContent=text;};

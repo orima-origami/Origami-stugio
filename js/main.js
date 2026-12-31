@@ -1,15 +1,15 @@
-import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision} from './workspace-ui.js?v=2.7.8';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.7.8';
-import {state,history,enableAnalysis,clearAnalysis,changePaperSettings} from './state.js?v=2.7.8';
-import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.7.8';
-import * as v from './view.js?v=2.7.8';
-import * as t from './tools.js?v=2.7.8';
-import {setMultiCount} from './multi-tool.js?v=2.7.8';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.7.8';
-import * as s from './storage.js?v=2.7.8';
-import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.7.8';
-import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.7.8';
-import {bindInput,inputStatus} from './input.js?v=2.7.8';
+import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.7.9';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.7.9';
+import {state,history,enableAnalysis,clearAnalysis,changePaperSettings} from './state.js?v=2.7.9';
+import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.7.9';
+import * as v from './view.js?v=2.7.9';
+import * as t from './tools.js?v=2.7.9';
+import {setMultiCount} from './multi-tool.js?v=2.7.9';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.7.9';
+import * as s from './storage.js?v=2.7.9';
+import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.7.9';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.7.9';
+import {bindInput,inputStatus} from './input.js?v=2.7.9';
 function theorem(mode){if(enableAnalysis(mode)){v.render();status(v.analysisText(mode));}}
 const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{clearAnalysis();v.render();status('定理違反マークを解除しました');},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:()=>showExportDialog('svg'),png:()=>showExportDialog('png'),fold:()=>showExportDialog('fold'),cp:()=>showExportDialog('cp'),importCrease:()=>{$('exchangeFileInput').value='';$('exchangeFileInput').click();},backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{cancelInputGesture();const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
@@ -77,19 +77,21 @@ for(const b of document.querySelectorAll('[data-range-mode]'))b.onclick=()=>t.se
 for(const b of document.querySelectorAll('[data-select-type]'))b.onclick=()=>t.selectByAttribute(b.dataset.selectType);
 if($('chainMode'))$('chainMode').onchange=()=>{t.setChainMode($('chainMode').value);s.saveSettings();};
 if($('chainSameType'))$('chainSameType').onchange=()=>{t.setChainSameType($('chainSameType').checked);s.saveSettings();};
-function applyGridDivision(raw,save=true){
+function applyGridDivision(raw,save=true,fromWheel=false){
  const next=normalizeGridDivision(raw,state.grid);
  if(next!==state.grid){
   state.rangeRevision++;cancelInputGesture();state.grid=next;
-  v.renderGridControls();v.clearPreview();v.drawGrid();v.renderMeasurements();
+  v.renderGridControls(fromWheel);v.clearPreview();v.drawGrid();v.renderMeasurements();
   v.renderPaperOptions(true);v.renderPaperPlan();t.updateOperationOptions();
- }else v.renderGridControls();
+ }else v.renderGridControls(fromWheel);
  if(save)s.autoSave();
 }
 $('division').onchange=()=>applyGridDivision($('division').value);
 $('division').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();applyGridDivision($('division').value);$('division').blur();}};
-$('divisionSlider').oninput=()=>applyGridDivision($('divisionSlider').value,false);
-$('divisionSlider').onchange=()=>applyGridDivision($('divisionSlider').value);
+if($('divisionSlider')){
+ $('divisionSlider').oninput=()=>applyGridDivision($('divisionSlider').value,false);
+ $('divisionSlider').onchange=()=>applyGridDivision($('divisionSlider').value);
+}
 $('divisionHalf').onclick=()=>applyGridDivision(state.grid/2);
 $('divisionDouble').onclick=()=>applyGridDivision(state.grid*2);
 for(const [id,key] of [['showGrid','showGrid'],['snap','snap'],['showMeasure','measure'],['showDimensions','dimensions'],['showExact','exact']])$(id).onchange=()=>{if(id==='showGrid'||longPressCopy(state.tool)||(isPaperTool(state.tool)&&id==='snap')||state.tool==='vertexMove'){state.rangeRevision++;cancelInputGesture();}state[key]=$(id).checked;v.clearPreview();v.drawGrid();v.renderPaperPlan();v.renderMeasurements();s.syncSnapControls();if(id==='showGrid'&&state.tool==='mirror')t.updateOperationOptions();s.autoSave();s.saveSettings();};
@@ -130,6 +132,17 @@ if($('multiDivideCount')){
 }
 $('backupFileInput').onchange=async e=>{await s.backupRead(e.target.files[0]);e.target.value='';};
 const cancelInputGesture=bindInput();
+// Keep the older slider usable during a staged root/JS upload. Switch to the
+// wheel only once its new DOM and JavaScript are both present.
+let divisionWheel=null;
+if($('divisionWheel')&&$('divisionWheelTrack')){
+ const wheel=$('divisionWheel');
+ divisionWheel=createDivisionWheel(wheel,$('divisionWheelTrack'),(n,save)=>applyGridDivision(n,save,true),{initial:state.grid});
+ v.bindGridWheel(divisionWheel);wheel.hidden=false;
+ if($('divisionSlider'))$('divisionSlider').hidden=true;
+ // Do not let a decelerating wheel cancel the next canvas gesture.
+ document.addEventListener('pointerdown',e=>{if(!wheel.contains(e.target))divisionWheel.settle();},true);
+}
 bindFileDialogs();
 $('exchangeFileInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';await showImportFile(file,cancelInputGesture);};
 const resizeWorkspace=()=>{state.rangeRevision++;cancelInputGesture();v.resizeCanvas();};
@@ -177,5 +190,5 @@ const resizePanels=bindPanels(resizeWorkspace,group=>{
  t.switchToolGroup(group);
  v.renderPaperHandles();v.renderPaperChooser();
 });s.initializeStorage();v.drawGrid();v.fit();v.render();requestAnimationFrame(v.fit);if ($('status').textContent === '起動中…') status('始点を指定してください');
-window.addEventListener('resize',resizePanels);window.addEventListener('pagehide',()=>{cancelInputGesture();s.autoSave();});document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelInputGesture();s.autoSave();}});setInterval(s.autoSave,2000);
+window.addEventListener('resize',resizePanels);window.addEventListener('pagehide',()=>{divisionWheel?.settle();cancelInputGesture();s.autoSave();});document.addEventListener('visibilitychange',()=>{if(document.hidden){divisionWheel?.settle();cancelInputGesture();s.autoSave();}});setInterval(s.autoSave,2000);
 document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea')||document.querySelector('dialog[open]'))return;if(e.key==='Escape'){cancelInputGesture();t.cancel();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();cancelInputGesture();actions[e.shiftKey?'redo':'undo']();}});
