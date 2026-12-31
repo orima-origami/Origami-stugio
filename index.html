@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.7.3"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.7.4"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.7.3</span><span id="projectName">無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.7.4</span><span id="projectName">無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示" aria-controls="tools" aria-expanded="true" title="ツールパネル">☰</button>
   <button id="singleSelect" data-tool="select" aria-pressed="false" title="線分を1本選択">単一選択</button>
@@ -29,7 +29,12 @@
  </div>
  <button id="focusToggle" aria-pressed="false" aria-controls="tools settings" title="左右のパネルを一括表示・非表示">集中表示</button>
 </div>
-<main>
+<div id="favoriteBar" role="toolbar" aria-label="お気に入りツール">
+ <span class="favoriteLabel" aria-hidden="true">★</span>
+ <button id="favoriteButton0"></button><button id="favoriteButton1"></button><button id="favoriteButton2"></button><button id="favoriteButton3"></button>
+ <button id="favoriteSettings" title="お気に入り・表示設定を開く" aria-label="お気に入り・表示設定を開く">編集</button>
+</div>
+<main id="mainLayout" data-panel-layout="normal">
  <nav id="tools" aria-label="ツール">
   <div class="toolGroup"><button class="category" data-group="draw">描画 <span>▾</span></button><div class="sub" data-panel="draw"><button data-tool="draw">2点間の線分</button><button data-tool="extend">線分延長</button></div></div>
   <div class="toolGroup"><button class="category" data-group="geometry">作図 <span>▾</span></button><div class="sub" data-panel="geometry" hidden><button data-tool="bisector">角の二等分線</button><button data-tool="angleMulti">角の多等分線</button><button data-tool="perpBisector">垂直二等分線</button><button data-tool="perpMulti">垂直多等分線</button><button data-tool="perpendicular">垂線</button><button data-tool="parallel">平行線</button></div></div>
@@ -49,6 +54,10 @@
     <g id="grid"></g><polygon id="paperOutline" points="0,0 600,0 600,600 0,600" fill="none" stroke="#222" stroke-width="1.3" vector-effect="non-scaling-stroke"/><g id="otherOutlines"></g><g id="creases"></g><g id="vertices"></g><g id="selection"></g><g id="markers"></g><g id="measureLayer"></g><g id="multiGuides" aria-hidden="true"></g><g id="preview"></g><g id="paperPlanPreview" aria-hidden="true"></g><g id="constructionPoints" aria-hidden="true"></g><g id="paperHandles" aria-hidden="true"></g>
    </g>
   </svg>
+  <div id="dragLoupe" hidden aria-hidden="true">
+   <svg id="loupeScene" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice"><use href="#scene"></use></svg>
+   <div class="loupeCross"></div><span id="loupeLabel"></span>
+  </div>
   <button id="applyMultiRange" class="canvasApply" hidden>作図確定</button>
   <div class="canvasControls"><button data-action="zoomOut" title="縮小" aria-label="縮小">−</button><button data-action="fit" id="zoomLabel" title="全体表示" aria-label="全体表示">100%</button><button data-action="zoomIn" title="拡大" aria-label="拡大">＋</button></div>
  </section>
@@ -164,6 +173,20 @@
   </details>
   <details class="section" open><summary>線分情報 <span id="selectedCount">0本</span></summary><label class="check"><input id="showMeasure" type="checkbox" checked>計測表示</label><label class="check"><input id="showDimensions" type="checkbox" checked>画面上の寸法</label><label class="check"><input id="showExact" type="checkbox" checked>分数・平方根</label><div id="measureInfo">線分を選択してください</div></details>
   <div id="result" aria-live="polite"></div>
+  <details class="section" id="workspaceSettings"><summary>画面・操作設定</summary>
+   <label for="panelLayout">左右パネルの配置</label><select id="panelLayout"><option value="normal">ツール左・設定右（従来）</option><option value="swapped">ツール右・設定左</option></select>
+   <label class="check"><input type="checkbox" id="showLoupe" checked>ドラッグ中の拡大ルーペ</label>
+   <label for="loupeZoom">ルーペ倍率</label><select id="loupeZoom"><option value="2">2倍</option><option value="3" selected>3倍</option><option value="4">4倍</option></select>
+   <p class="inputNote">指・ペンで作図点や頂点、用紙などをドラッグ中に表示します。</p>
+   <label class="check"><input type="checkbox" id="showFavorites" checked>お気に入りツールを表示</label>
+   <div class="favoriteSlots">
+    <label for="favoriteSlot0">1番目</label><select id="favoriteSlot0"></select>
+    <label for="favoriteSlot1">2番目</label><select id="favoriteSlot1"></select>
+    <label for="favoriteSlot2">3番目</label><select id="favoriteSlot2"></select>
+    <label for="favoriteSlot3">4番目</label><select id="favoriteSlot3"></select>
+   </div>
+   <button id="resetFavorites">お気に入りを初期設定に戻す</button>
+  </details>
  </aside>
 </main>
 <footer><span id="currentToolStatus">2点間の線分</span><span id="status" role="status">起動中…</span><span id="snapStatus" aria-hidden="true"></span><span id="quickSelectionCount" hidden>選択 0本</span><span id="saveStatus" role="status" data-save-state="pending" title="端末内のブラウザーに自動保存">自動保存待機</span><span id="lineCount">0本</span></footer>
@@ -207,7 +230,7 @@
  <div class="dialogActions"><button id="exportCancel">キャンセル</button><button id="exportApply" class="primary" disabled>ファイル出力</button></div>
 </dialog>
 <script type="module">
-import('./js/main.js?v=2.7.3').catch(error => {
+import('./js/main.js?v=2.7.4').catch(error => {
   console.error('Origami Studio startup:', error);
   document.getElementById('status').textContent = '起動エラー：' + (error?.message || String(error));
 });

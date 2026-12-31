@@ -178,3 +178,26 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid
 .paperDetails{margin:9px 0;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:13px}
 .paperDetails summary{cursor:pointer;padding:5px 0;color:var(--text)}
 .paperEdgeLength{padding:4px 0;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* V2.7.4: configurable shortcuts, handedness and a non-interactive loupe. */
+#favoriteBar{display:flex;align-items:center;gap:5px;flex-shrink:0;padding:4px 10px;background:#1e242c;border-bottom:1px solid var(--border);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+#favoriteBar button{flex-shrink:0;min-height:40px;white-space:nowrap;font-size:12px}
+#favoriteBar button.active{border-color:var(--accent);background:#334966}
+.favoriteLabel{color:#e3b765;padding:0 4px;font-size:15px}
+#favoriteSettings{margin-left:auto;color:var(--muted)}
+#workspaceSettings select{display:block;width:100%;min-width:0;min-height:42px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px;font-size:16px;margin-bottom:6px}
+#resetFavorites{width:100%;margin-top:6px}
+#mainLayout[data-panel-layout="swapped"] #tools{order:2;border-right:0;border-left:1px solid var(--border)}
+#mainLayout[data-panel-layout="swapped"] #settings{order:-1;border-left:0;border-right:1px solid var(--border)}
+#dragLoupe{position:absolute;z-index:2;pointer-events:none;overflow:hidden;border-radius:12px;box-shadow:0 0 0 2px #d3e0f4,0 5px 18px #0009;background:#444b55}
+#loupeScene{width:100%;height:100%;display:block;pointer-events:none}
+.loupeCross{position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);pointer-events:none}
+.loupeCross::before,.loupeCross::after{content:"";position:absolute;background:#26384a;box-shadow:0 0 0 1px #fff;opacity:.85}
+.loupeCross::before{height:1px;width:20px;left:0;top:9px}
+.loupeCross::after{width:1px;height:20px;left:9px;top:0}
+#loupeLabel{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);max-width:calc(100% - 8px);padding:3px 7px;border-radius:5px;background:#202936ed;color:#fff;font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+@media(max-width:600px){
+ #mainLayout[data-panel-layout="swapped"] #tools{left:auto;right:0}
+ #mainLayout[data-panel-layout="swapped"] #settings{left:0;right:auto}
+ #favoriteBar{padding:4px 7px}
+}
