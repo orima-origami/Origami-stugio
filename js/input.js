@@ -1,13 +1,13 @@
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.7.3';
-import {dist,pt} from './geometry.js?v=2.7.3';
-import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool,longPressCopy} from './ui.js?v=2.7.3';
-import * as v from './view.js?v=2.7.3';
-import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.7.3';
-import {beginPaperDrag,previewPaperDrag,finishPaperDrag,passivePaperSelection} from './paper-tool.js?v=2.7.3';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.7.3';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap,previewLongPressCopy,finishLongPressCopy,beginVertexDrag,previewVertexDrag,finishVertexDrag} from './tools.js?v=2.7.3';
+import {state} from './state.js?v=2.7.4';
+import {dist,pt} from './geometry.js?v=2.7.4';
+import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool,longPressCopy} from './ui.js?v=2.7.4';
+import * as v from './view.js?v=2.7.4';
+import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.7.4';
+import {beginPaperDrag,previewPaperDrag,finishPaperDrag,passivePaperSelection} from './paper-tool.js?v=2.7.4';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.7.4';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap,previewLongPressCopy,finishLongPressCopy,beginVertexDrag,previewVertexDrag,finishVertexDrag} from './tools.js?v=2.7.4';
 
 export const PEN_LOCK_MS=8000;
 export const COPY_HOLD_MS=400;
@@ -36,6 +36,14 @@ export function bindInput(){
   }
   const center=()=>{const [a,b]=[...touches.values()];return{p:pt((a.x+b.x)/2,(a.y+b.y)/2),d:dist(a,b)};};
   function clearGesturePreview(){v.clearPreview();}
+  // Only real precision drags (not hover, pan, pinch, selection rectangles,
+  // or long-press placement) need an enlarged view. It is visual only.
+  const pointTools=new Set(['draw','extend','bisector','angleMulti','perpBisector','perpMulti','perpendicular','parallel','divide','ratio','split']);
+  function updateLoupe(input,p){
+    const precision=input&&(input.paperDrag||input.vertexDrag||input.endpoint||(input.translation&&input.grab)||(pointTools.has(input.kind)&&!input.range));
+    if(!precision||!input.travelled||input.held||input.holdCancelled||!selectionCurrent(input)||!['touch','pen'].includes(input.pointerType)){v.hideLoupe();return;}
+    v.renderLoupe(p);
+  }
   function stopHold(input){
     if(input?.holdTimer!=null){clearTimeout(input.holdTimer);input.holdTimer=null;}
   }
@@ -152,7 +160,7 @@ export function bindInput(){
   }
   svg.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;
-    e.preventDefault();
+    v.hideLoupe();e.preventDefault();
     const p=v.local(e);
     try{svg.setPointerCapture(e.pointerId);}catch{}
     if(e.pointerType==='touch'){
@@ -185,7 +193,7 @@ export function bindInput(){
       }
       if(tap?.id===e.pointerId&&touches.size===1&&!gestureBlocked&&canTouch()){
         track(tap,p);
-        if(tap.holdCancelled||tap.held)return;
+        if(tap.holdCancelled||tap.held){v.hideLoupe();return;}
         if(tap.paperDrag){if(selectionCurrent(tap)&&tap.travelled)previewPaperDrag(tap.paperDrag,v.paperPoint(p));}
         else if(tap.kind==='vertexMove'){if(selectionCurrent(tap)&&tap.travelled&&tap.vertexDrag)previewVertexDrag(tap.vertexDrag,v.paperPoint(p));}
         else if(tap.endpoint){if(selectionCurrent(tap)&&tap.travelled)previewMultiEndpointDrag(tap.endpoint,v.paperPoint(p));}
@@ -193,15 +201,16 @@ export function bindInput(){
         else if(tap.translation){if(selectionCurrent(tap)&&tap.grab)previewTranslationDrag(tap.grab,v.paperPoint(p));}
         else if(tap.kind==='pan'){state.offset.x+=p.x-tap.last.x;state.offset.y+=p.y-tap.last.y;v.transform();}
         else if(!groupTap(tap)||selectionCurrent(tap))showPreview(v.paperPoint(p));
-        tap.last=p;
+        tap.last=p;updateLoupe(tap,p);
       }
       return;
     }
     if(e.pointerType==='pen'&&(state.penDown||e.buttons===0))notePen();
     if(touches.size>=2)return;
-    move(e,p);
+    move(e,p);if(active?.id===e.pointerId)updateLoupe(active,p);
   });
   function end(e,cancelled=false){
+    if(active?.id===e.pointerId||tap?.id===e.pointerId)v.hideLoupe();
     if(e.pointerType==='pen'&&(state.penDown||active?.id===e.pointerId)){
       state.penDown=false;notePen();
     }

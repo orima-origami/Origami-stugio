@@ -1,14 +1,15 @@
+import {workspacePreferences} from './workspace-ui.js?v=2.7.4';
 // Compatible with V1.3–1.8 localStorage and V1.8 JSON backup.
-import {state,clearAnalysis,copy,restorePaperGrids,restorePaperSettings} from './state.js?v=2.7.3';
-import {SIZE,EPS,inside,bound,dist,normalizePaper,normalizePapers,setPapers,paperBounds,isDefaultPaper,validWorkPoint,contentBounds,pt} from './geometry.js?v=2.7.3';
-import {$,status,defaultRangeMode} from './ui.js?v=2.7.3';
-import {el,svgLine,colors,drawGrid,render,fit,clearPreview,renderMultiOptions,renderRangeOptions,renderQuickSettings,paperPoints} from './view.js?v=2.7.3';
-import {normalizeParts} from './multidivision.js?v=2.7.3';
-import {inputStatus} from './input.js?v=2.7.3';
-import {resumeAfterReset} from './tools.js?v=2.7.3';
-import {normalizePaperSettings,defaultPaperSettings,samePaperSettings} from './paper-settings.js?v=2.7.3';
-import {normalizePaperGrids,defaultPaperGrids,sameGridSets} from './paper-grid.js?v=2.7.3';
-import {readExchange,makeCP,makeFOLD,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.3';
+import {state,clearAnalysis,copy,restorePaperGrids,restorePaperSettings} from './state.js?v=2.7.4';
+import {SIZE,EPS,inside,bound,dist,normalizePaper,normalizePapers,setPapers,paperBounds,isDefaultPaper,validWorkPoint,contentBounds,pt} from './geometry.js?v=2.7.4';
+import {$,status,defaultRangeMode} from './ui.js?v=2.7.4';
+import {el,svgLine,colors,drawGrid,render,fit,clearPreview,renderMultiOptions,renderRangeOptions,renderQuickSettings,paperPoints,renderWorkspaceSettings,resizeCanvas} from './view.js?v=2.7.4';
+import {normalizeParts} from './multidivision.js?v=2.7.4';
+import {inputStatus} from './input.js?v=2.7.4';
+import {resumeAfterReset} from './tools.js?v=2.7.4';
+import {normalizePaperSettings,defaultPaperSettings,samePaperSettings} from './paper-settings.js?v=2.7.4';
+import {normalizePaperGrids,defaultPaperGrids,sameGridSets} from './paper-grid.js?v=2.7.4';
+import {readExchange,makeCP,makeFOLD,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.4';
 export const KEYS={projects:'origami_projects_v1',draft:'origami_autosave_v1',measure:'origami_measure_settings_v1',input:'origami_input_v2'};
 function read(key,fallback){try{const raw=localStorage.getItem(key);return raw===null?fallback:JSON.parse(raw);}catch(e){console.warn(e);return fallback;}}
 function write(key,value,quiet=false){try{localStorage.setItem(key,JSON.stringify(value));return true;}catch(e){if(!quiet)status('保存できません。ブラウザ設定・空き容量を確認してください');return false;}}
@@ -22,10 +23,12 @@ function showSaveStatus(ok){const n=$('saveStatus');if(n){const label=ok?'自動
 export function autoSave(){if(draftBlocked){showSaveStatus(false);return false;}const data=projectData(),json=JSON.stringify(data);if(json===lastDraft){showSaveStatus(true);return true;}if(write(KEYS.draft,data,$('saveStatus')?.getAttribute('data-save-state')==='failed')){lastDraft=json;showSaveStatus(true);return true;}showSaveStatus(false);return false;}
 const SNAP_FLAGS=['showVertices','snapVertices','snapGrid','snapLines','gridAlways','showSnapTarget','angleSnap'];
 function inputSettings(){
- return {allowOutside:state.allowOutside,preservePaperShape:state.preservePaperShape,rangeTypes:state.rangeTypes,rangeExpand:state.rangeExpand,rangeHit:state.rangeHit,chainSameType:state.chainSameType,chainMode:state.chainMode,alternateFolds:state.alternateFolds,angleParts:state.angleParts,perpParts:state.perpParts,showConstructionPoints:state.showConstructionPoints,autoSplit:state.autoSplit,overwriteLines:state.overwriteLines,inputMode:state.inputMode,fingerDraw:state.inputMode!=='pen',snapTolerance:state.snapTolerance,snapPriority:state.snapPriority,angleStep:state.angleStep,...Object.fromEntries(SNAP_FLAGS.map(id=>[id,state[id]]))};
+ return {favorites:state.favorites,panelLayout:state.panelLayout,showFavorites:state.showFavorites,showLoupe:state.showLoupe,loupeZoom:state.loupeZoom,allowOutside:state.allowOutside,preservePaperShape:state.preservePaperShape,rangeTypes:state.rangeTypes,rangeExpand:state.rangeExpand,rangeHit:state.rangeHit,chainSameType:state.chainSameType,chainMode:state.chainMode,alternateFolds:state.alternateFolds,angleParts:state.angleParts,perpParts:state.perpParts,showConstructionPoints:state.showConstructionPoints,autoSplit:state.autoSplit,overwriteLines:state.overwriteLines,inputMode:state.inputMode,fingerDraw:state.inputMode!=='pen',snapTolerance:state.snapTolerance,snapPriority:state.snapPriority,angleStep:state.angleStep,...Object.fromEntries(SNAP_FLAGS.map(id=>[id,state[id]]))};
 }
 export function applyInputSettings(settings){
  if(!settings||typeof settings!=='object')return;
+ const preferences=workspacePreferences(settings);
+ for(const [key,value] of Object.entries(preferences))if(value!==null)state[key]=value;
  if(typeof settings.allowOutside==='boolean')state.allowOutside=settings.allowOutside;
  if(typeof settings.preservePaperShape==='boolean')state.preservePaperShape=settings.preservePaperShape;
  if(Array.isArray(settings.rangeTypes)&&settings.rangeTypes.every(t=>['M','V','U'].includes(t))){
@@ -56,7 +59,7 @@ export function syncSnapControls(){
  if($('angleStep'))$('angleStep').value=String(state.angleStep);
  $('snapTolerance').value=state.snapTolerance;$('snapToleranceValue').textContent=state.snapTolerance+' px';renderQuickSettings();
 }
-export function syncControls(){$('division').value=state.grid;$('showGrid').checked=state.showGrid;if($('gridMode'))$('gridMode').value=state.gridMode;if($('gridExtended'))$('gridExtended').checked=state.gridExtended;if($('allowOutside'))$('allowOutside').checked=state.allowOutside;if($('preservePaperShape'))$('preservePaperShape').checked=state.preservePaperShape;$('snap').checked=state.snap;$('showMeasure').checked=state.measure;$('showDimensions').checked=state.dimensions;$('showExact').checked=state.exact;$('inputMode').value=state.inputMode;syncSnapControls();if($('showConstructionPoints'))$('showConstructionPoints').checked=state.showConstructionPoints;if($('autoSplit'))$('autoSplit').checked=state.autoSplit;if($('overwriteLines'))$('overwriteLines').checked=state.overwriteLines;renderMultiOptions();renderRangeOptions();inputStatus();}
+export function syncControls(){$('division').value=state.grid;$('showGrid').checked=state.showGrid;if($('gridMode'))$('gridMode').value=state.gridMode;if($('gridExtended'))$('gridExtended').checked=state.gridExtended;if($('allowOutside'))$('allowOutside').checked=state.allowOutside;if($('preservePaperShape'))$('preservePaperShape').checked=state.preservePaperShape;$('snap').checked=state.snap;$('showMeasure').checked=state.measure;$('showDimensions').checked=state.dimensions;$('showExact').checked=state.exact;$('inputMode').value=state.inputMode;syncSnapControls();if($('showConstructionPoints'))$('showConstructionPoints').checked=state.showConstructionPoints;if($('autoSplit'))$('autoSplit').checked=state.autoSplit;if($('overwriteLines'))$('overwriteLines').checked=state.overwriteLines;renderMultiOptions();renderRangeOptions();inputStatus();if(renderWorkspaceSettings())resizeCanvas();}
 function restore(p,alreadySaved=false){const d=normalize(p,true);clearAnalysis();setPapers(d.papers,d.activePaperIndex);restorePaperGrids(d.paperGrids);restorePaperSettings(d.paperSettings);Object.assign(state,{lines:d.lines,gridMode:d.gridMode,gridExtended:d.gridExtended,projectId:d.id,projectName:d.name,grid:d.division,showGrid:d.showGrid,snap:d.snap,pending:null,marks:[],undo:[],redo:[],rangeMode:defaultRangeMode(state.tool),rangeRevision:state.rangeRevision+1});state.selected.clear();syncControls();clearPreview();drawGrid();render();resumeAfterReset(true);fit();if(alreadySaved){lastDraft=JSON.stringify(projectData());showSaveStatus(true);}else autoSave();status('「'+d.name+'」を読み込みました');}
 // All explicit document switches persist the new draft before changing the live editor.
 function canReplaceDraft(){
@@ -139,7 +142,7 @@ export async function importCreaseFile(file,beforeRestore=()=>{}){
   return confirm(message)&&commitCreaseImport(prepared,beforeRestore);
  }catch(e){if(readId===exchangeReadId){status('読み込み失敗：'+e.message);alert('読み込み失敗：'+e.message);}return false;}
 }
-export function backupExport(){try{const data={format:'origami-studio-backup',formatVersion:6,appVersion:'2.7.3',exportedAt:new Date().toISOString(),paperSize:SIZE,projects:getProjects(),currentDraft:projectData(),settings:{measurement:{showMeasure:state.measure,showDimensions:state.dimensions,showExact:state.exact},input:inputSettings()}};download('origami_backup_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',JSON.stringify(data,null,2),'application/json');status('バックアップを出力しました');}catch(e){status(e.message);}}
+export function backupExport(){try{const data={format:'origami-studio-backup',formatVersion:6,appVersion:'2.7.4',exportedAt:new Date().toISOString(),paperSize:SIZE,projects:getProjects(),currentDraft:projectData(),settings:{measurement:{showMeasure:state.measure,showDimensions:state.dimensions,showExact:state.exact},input:inputSettings()}};download('origami_backup_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',JSON.stringify(data,null,2),'application/json');status('バックアップを出力しました');}catch(e){status(e.message);}}
 export function validateBackup(data){if(data?.format!=='origami-studio-backup'||![1,2,3,4,5,6].includes(data.formatVersion)||data.paperSize!==SIZE||!Array.isArray(data.projects))throw Error('未対応のバックアップ形式です');return{projects:data.projects.map(p=>normalize(p)),currentDraft:data.currentDraft?normalize(data.currentDraft,true):null,settings:data.settings||{},exportedAt:data.exportedAt,appVersion:data.appVersion};}
 function restoreBackup(data,withDraft,withSettings){try{if(withDraft&&data.currentDraft&&!canReplaceDraft())return false;const projects=getProjects(),ids=new Map();let added=0,skipped=0;for(const p of data.projects){const existing=projects.find(x=>x.id===p.id);let next={...p};if(existing&&content(existing)!==content(p)){next.id=uid();next.name+='（復元）';}const dupe=projects.find(x=>content(x)===content(next));if(dupe){ids.set(p.id,dupe.id);skipped++;continue;}while(projects.some(x=>x.id===next.id))next.id=uid();projects.push(next);ids.set(p.id,next.id);added++;}if(withDraft&&data.currentDraft)protectDraft(projects,'（復元前の退避）');if(!write(KEYS.projects,projects))return false;if(withDraft&&data.currentDraft&&!commitDraft({...data.currentDraft,id:ids.get(data.currentDraft.id)||null}))return false;if(withSettings){const m=data.settings.measurement;if(m){if(typeof m.showMeasure==='boolean')state.measure=m.showMeasure;if(typeof m.showDimensions==='boolean')state.dimensions=m.showDimensions;if(typeof m.showExact==='boolean')state.exact=m.showExact;}state.pending=null;state.rangeMode=defaultRangeMode(state.tool);state.rangeRevision++;clearPreview();applyInputSettings(data.settings.input);syncControls();saveSettings();render();resumeAfterReset(true);}autoSave();status('復元完了：'+added+'作品追加・'+skipped+'作品重複省略');return true;}catch(e){status('復元失敗：'+e.message);return false;}}
 function checkbox(label,checked,disabled=false){const l=html('label',null,'check'),input=document.createElement('input');input.type='checkbox';input.checked=checked;input.disabled=disabled;l.append(input,document.createTextNode(label));return{l,input};}

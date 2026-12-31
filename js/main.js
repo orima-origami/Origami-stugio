@@ -1,16 +1,18 @@
-import {state,history,enableAnalysis,clearAnalysis,changePaperSettings} from './state.js?v=2.7.3';
-import {$,status,bindPanels,isPaperTool,longPressCopy} from './ui.js?v=2.7.3';
-import * as v from './view.js?v=2.7.3';
-import * as t from './tools.js?v=2.7.3';
-import {setMultiCount} from './multi-tool.js?v=2.7.3';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.7.3';
-import * as s from './storage.js?v=2.7.3';
-import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.7.3';
-import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.7.3';
-import {bindInput,inputStatus} from './input.js?v=2.7.3';
+import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite} from './workspace-ui.js?v=2.7.4';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.7.4';
+import {state,history,enableAnalysis,clearAnalysis,changePaperSettings} from './state.js?v=2.7.4';
+import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.7.4';
+import * as v from './view.js?v=2.7.4';
+import * as t from './tools.js?v=2.7.4';
+import {setMultiCount} from './multi-tool.js?v=2.7.4';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.7.4';
+import * as s from './storage.js?v=2.7.4';
+import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.7.4';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.7.4';
+import {bindInput,inputStatus} from './input.js?v=2.7.4';
 function theorem(mode){if(enableAnalysis(mode)){v.render();status(v.analysisText(mode));}}
 const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{clearAnalysis();v.render();status('定理違反マークを解除しました');},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:()=>showExportDialog('svg'),png:()=>showExportDialog('png'),fold:()=>showExportDialog('fold'),cp:()=>showExportDialog('cp'),importCrease:()=>{$('exchangeFileInput').value='';$('exchangeFileInput').click();},backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
-for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
+for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{cancelInputGesture();const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
 if($('copyPlacementMethod'))$('copyPlacementMethod').value='hold';
 for(const name of ['translationMethod','mirrorMethod','copyPlacementMethod'])if($(name))$(name).onchange=()=>{if(['mirrorMethod','copyPlacementMethod'].includes(name))cancelInputGesture();t.updateOperationOptions(true);};
 for(const name of ['translationX','translationY','translationCount','rotationAngle','rotationCount'])if($(name))$(name).oninput=()=>t.updateOperationOptions();
@@ -64,8 +66,8 @@ if($('gridMode'))$('gridMode').onchange=()=>{
 };
 if($('gridExtended'))$('gridExtended').onchange=()=>{state.gridExtended=$('gridExtended').checked;state.rangeRevision++;cancelInputGesture();v.drawGrid();v.renderPaperPlan();s.autoSave();};
 if($('rotatePaperCenter'))$('rotatePaperCenter').onclick=t.rotateAboutPaperCenter;
-for(const b of document.querySelectorAll('[data-tool]'))b.onclick=()=>t.setTool(b.dataset.tool);
-for(const b of document.querySelectorAll('[data-attribute]'))b.onclick=()=>t.setAttribute(b.dataset.attribute);
+for(const b of document.querySelectorAll('[data-tool]'))b.onclick=()=>{cancelInputGesture();t.setTool(b.dataset.tool);};
+for(const b of document.querySelectorAll('[data-attribute]'))b.onclick=()=>{cancelInputGesture();t.setAttribute(b.dataset.attribute);};
 for(const b of document.querySelectorAll('[data-range-hit]'))b.onclick=()=>{t.setRangeHit(b.dataset.rangeHit);s.saveSettings();};
 for(const b of document.querySelectorAll('[data-range-type]'))b.onclick=()=>{t.toggleRangeType(b.dataset.rangeType);s.saveSettings();};
 if($('rangeTypesAll'))$('rangeTypesAll').onclick=()=>{t.setRangeTypes(['M','V','U']);s.saveSettings();};
@@ -119,10 +121,49 @@ const cancelInputGesture=bindInput();
 bindFileDialogs();
 $('exchangeFileInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';await showImportFile(file,cancelInputGesture);};
 const resizeWorkspace=()=>{state.rangeRevision++;cancelInputGesture();v.resizeCanvas();};
+// Favorite buttons directly select a tool, while opening its owning list so
+// category lifetime rules remain exactly the same as standard navigation.
+function activateFavorite(index){
+ const tool=state.favorites[index];
+ if(!tool||!FAVORITE_TOOLS.includes(tool)||tool===state.tool)return;
+ cancelInputGesture();
+ const group=t.toolGroup(tool);
+ if(group&&document.querySelector('[data-panel="'+group+'"]')?.hidden!==false){
+  setOpenGroup(group);t.switchToolGroup(group);
+ }
+ if(EDIT_TOOLS.includes(tool))t.edit(tool);
+ else t.setTool(tool);
+}
+for(let i=0;i<4;i++){
+ const select=$('favoriteSlot'+i),button=$('favoriteButton'+i);
+ if(button)button.onclick=()=>activateFavorite(i);
+ if(!select)continue;
+ for(const tool of ['',...FAVORITE_TOOLS]){
+  const option=document.createElement('option');option.value=tool;option.textContent=tool?labels[tool]:'なし';select.appendChild(option);
+ }
+ select.onchange=()=>{
+  const next=setFavorite(state.favorites,i,select.value);if(next)state.favorites=next;
+  v.renderWorkspaceSettings();s.saveSettings();
+ };
+}
+if($('resetFavorites'))$('resetFavorites').onclick=()=>{state.favorites=[...DEFAULT_FAVORITES];v.renderWorkspaceSettings();s.saveSettings();};
+if($('favoriteSettings'))$('favoriteSettings').onclick=()=>{
+ if($('settings').hidden)$('rightToggle').onclick();
+ const settings=$('workspaceSettings');if(settings){settings.open=true;settings.scrollIntoView?.({block:'start'});}
+};
+for(const key of ['showFavorites','showLoupe','panelLayout','loupeZoom'])if($(key))$(key).onchange=()=>{
+ const value=key==='loupeZoom'?Number($(key).value):key==='panelLayout'?$(key).value:$(key).checked;
+ const valid=key==='loupeZoom'?LOUPE_ZOOMS.includes(value):key==='panelLayout'?['normal','swapped'].includes(value):typeof value==='boolean';
+ if(valid){
+  cancelInputGesture();state[key]=value;
+  const changed=v.renderWorkspaceSettings();if(changed)resizeWorkspace();
+  s.saveSettings();
+ }else v.renderWorkspaceSettings();
+};
 const resizePanels=bindPanels(resizeWorkspace,group=>{
  state.rangeRevision++;cancelInputGesture();
  t.switchToolGroup(group);
  v.renderPaperHandles();v.renderPaperChooser();
 });s.initializeStorage();v.drawGrid();v.fit();v.render();requestAnimationFrame(v.fit);if ($('status').textContent === '起動中…') status('始点を指定してください');
 window.addEventListener('resize',resizePanels);window.addEventListener('pagehide',()=>{cancelInputGesture();s.autoSave();});document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelInputGesture();s.autoSave();}});setInterval(s.autoSave,2000);
-document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea')||document.querySelector('dialog[open]'))return;if(e.key==='Escape')t.cancel();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();actions[e.shiftKey?'redo':'undo']();}});
+document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea')||document.querySelector('dialog[open]'))return;if(e.key==='Escape'){cancelInputGesture();t.cancel();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();cancelInputGesture();actions[e.shiftKey?'redo':'undo']();}});

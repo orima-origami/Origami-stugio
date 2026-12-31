@@ -1,10 +1,10 @@
 // Atomic convex-piece operations. Geometry remains in world coordinates;
 // material grid frames travel with each piece. Touching pieces are independent
 // until a successful full-edge join.
-import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint,paperCenter,rotate} from './geometry.js?v=2.7.3';
-import {overlapLength} from './topology.js?v=2.7.3';
-import {planMirrorPlacement} from './edit-transform.js?v=2.7.3';
-import {defaultPaperGrids,normalizePaperGrids,restrictGrids,rigidGrids,joinedGrids,MIN_GRID_SCALE,MAX_GRID_SCALE} from './paper-grid.js?v=2.7.3';
+import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint,paperCenter,rotate} from './geometry.js?v=2.7.4';
+import {overlapLength} from './topology.js?v=2.7.4';
+import {planMirrorPlacement} from './edit-transform.js?v=2.7.4';
+import {defaultPaperGrids,normalizePaperGrids,restrictGrids,rigidGrids,joinedGrids,MIN_GRID_SCALE,MAX_GRID_SCALE} from './paper-grid.js?v=2.7.4';
 const fail=reason=>({ok:false,reason});
 export const pieceEdge=(papers,ref)=>{
  const p=papers[ref?.piece],i=ref?.edge;

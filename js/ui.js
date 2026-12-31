@@ -19,15 +19,17 @@ export const rangeHint=(hit,mode)=>rangeHitLabels[hit]+'・'+rangeModeLabels[mod
 export function status(s){$('status').textContent=s;$('toolHint').textContent=s;}
 // A category change delegates tool lifetime to the category controller.
 // Hiding the overall sidebar is only a layout choice.
+export function setOpenGroup(group){
+ for(const el of document.querySelectorAll('[data-panel]'))el.hidden=el.dataset.panel!==group;
+ for(const el of document.querySelectorAll('[data-group]'))el.setAttribute('aria-expanded',String(el.dataset.group===group));
+}
 export function bindPanels(onResize,onGroupChange=()=>{}){
  for(const b of document.querySelectorAll('[data-group]')){
   const p=document.querySelector('[data-panel="'+b.dataset.group+'"]');
   b.setAttribute('aria-expanded',String(!p.hidden));
   b.onclick=()=>{
    const opening=p.hidden;
-   for(const el of document.querySelectorAll('[data-panel]'))el.hidden=true;
-   for(const el of document.querySelectorAll('[data-group]'))el.setAttribute('aria-expanded','false');
-   p.hidden=!opening;b.setAttribute('aria-expanded',String(opening));
+   setOpenGroup(opening?b.dataset.group:null);
    onGroupChange(opening?b.dataset.group:null);
   };
  }
