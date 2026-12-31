@@ -167,3 +167,7 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid
 #saveStatus[data-save-state="ok"]{color:var(--green)}
 #saveStatus[data-save-state="failed"]{color:var(--red);font-weight:600}
 @media(max-width:560px){.fileDialogLayout{grid-template-columns:1fr;gap:10px}.filePreview{min-height:115px}.filePreview svg{max-height:175px}#saveStatus{font-size:10px}}
+
+/* V2.7.2: touch-sized snap and connected-selection options */
+#snapOptions select,#chainOptions select{display:block;width:100%;min-width:0;min-height:42px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px;margin:4px 0 8px;font-size:16px}
+#snapOptions select:disabled,#chainOptions select:disabled{opacity:.55}
