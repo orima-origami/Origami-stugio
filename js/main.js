@@ -1,15 +1,15 @@
-import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision} from './workspace-ui.js?v=2.7.7';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.7.7';
-import {state,history,enableAnalysis,clearAnalysis,changePaperSettings} from './state.js?v=2.7.7';
-import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.7.7';
-import * as v from './view.js?v=2.7.7';
-import * as t from './tools.js?v=2.7.7';
-import {setMultiCount} from './multi-tool.js?v=2.7.7';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.7.7';
-import * as s from './storage.js?v=2.7.7';
-import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.7.7';
-import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.7.7';
-import {bindInput,inputStatus} from './input.js?v=2.7.7';
+import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision} from './workspace-ui.js?v=2.7.8';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.7.8';
+import {state,history,enableAnalysis,clearAnalysis,changePaperSettings} from './state.js?v=2.7.8';
+import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.7.8';
+import * as v from './view.js?v=2.7.8';
+import * as t from './tools.js?v=2.7.8';
+import {setMultiCount} from './multi-tool.js?v=2.7.8';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.7.8';
+import * as s from './storage.js?v=2.7.8';
+import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.7.8';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.7.8';
+import {bindInput,inputStatus} from './input.js?v=2.7.8';
 function theorem(mode){if(enableAnalysis(mode)){v.render();status(v.analysisText(mode));}}
 const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{clearAnalysis();v.render();status('定理違反マークを解除しました');},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:()=>showExportDialog('svg'),png:()=>showExportDialog('png'),fold:()=>showExportDialog('fold'),cp:()=>showExportDialog('cp'),importCrease:()=>{$('exchangeFileInput').value='';$('exchangeFileInput').click();},backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{cancelInputGesture();const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};

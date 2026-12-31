@@ -1,21 +1,21 @@
-import {workspacePreferences} from './workspace-ui.js?v=2.7.7';
+import {workspacePreferences} from './workspace-ui.js?v=2.7.8';
 // Compatible with V1.3–1.8 localStorage and V1.8 JSON backup.
-import {state,clearAnalysis,copy,restorePaperGrids,restorePaperSettings} from './state.js?v=2.7.7';
-import {SIZE,EPS,inside,bound,dist,normalizePaper,normalizePapers,setPapers,paperBounds,isDefaultPaper,validWorkPoint,contentBounds,pt} from './geometry.js?v=2.7.7';
-import {$,status,defaultRangeMode} from './ui.js?v=2.7.7';
-import {el,svgLine,colors,drawGrid,render,fit,clearPreview,renderMultiOptions,renderRangeOptions,renderQuickSettings,renderGridControls,paperPoints,renderWorkspaceSettings,resizeCanvas} from './view.js?v=2.7.7';
-import {normalizeParts} from './multidivision.js?v=2.7.7';
-import {inputStatus} from './input.js?v=2.7.7';
-import {resumeAfterReset} from './tools.js?v=2.7.7';
-import {normalizePaperSettings,defaultPaperSettings,samePaperSettings} from './paper-settings.js?v=2.7.7';
-import {normalizePaperGrids,defaultPaperGrids,sameGridSets} from './paper-grid.js?v=2.7.7';
-import {readExchange,makeCP,makeFOLD,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.7';
+import {state,clearAnalysis,copy,restorePaperGrids,restorePaperSettings} from './state.js?v=2.7.8';
+import {SIZE,EPS,inside,bound,dist,normalizePaper,normalizePapers,setPapers,paperBounds,isDefaultPaper,validWorkPoint,contentBounds,pt} from './geometry.js?v=2.7.8';
+import {$,status,defaultRangeMode} from './ui.js?v=2.7.8';
+import {el,svgLine,colors,drawGrid,render,fit,clearPreview,renderMultiOptions,renderRangeOptions,renderQuickSettings,renderGridControls,paperPoints,renderWorkspaceSettings,resizeCanvas} from './view.js?v=2.7.8';
+import {normalizeParts} from './multidivision.js?v=2.7.8';
+import {inputStatus} from './input.js?v=2.7.8';
+import {resumeAfterReset} from './tools.js?v=2.7.8';
+import {normalizePaperSettings,defaultPaperSettings,samePaperSettings} from './paper-settings.js?v=2.7.8';
+import {normalizePaperGrids,defaultPaperGrids,sameGridSets,MAX_GRID_DIVISION} from './paper-grid.js?v=2.7.8';
+import {readExchange,makeCP,makeFOLD,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.8';
 export const KEYS={projects:'origami_projects_v1',draft:'origami_autosave_v1',measure:'origami_measure_settings_v1',input:'origami_input_v2'};
 function read(key,fallback){try{const raw=localStorage.getItem(key);return raw===null?fallback:JSON.parse(raw);}catch(e){console.warn(e);return fallback;}}
 function writeJSON(key,json,quiet=false){try{localStorage.setItem(key,json);return true;}catch(e){if(!quiet)status('保存できません。ブラウザ設定・空き容量を確認してください');return false;}}
 function write(key,value,quiet=false){try{return writeJSON(key,JSON.stringify(value),quiet);}catch(e){if(!quiet)status('保存できません。ブラウザ設定・空き容量を確認してください');return false;}}
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
-export function normalize(p,draft=false){if(!p||!Array.isArray(p.lines))throw Error('作品データの形式が正しくありません');const papers=p.papers===undefined?normalizePapers([p.paper===undefined?normalizePaper():p.paper]):normalizePapers(p.papers);const activePaperIndex=Number.isInteger(p.activePaperIndex)&&p.activePaperIndex>=0&&p.activePaperIndex<papers?.length?p.activePaperIndex:0;const paper=papers?.[activePaperIndex];if(!paper)throw Error('用紙の外周が不正です');const paperGrids=normalizePaperGrids(p.paperGrids,papers);if(!paperGrids)throw Error('用紙グリッドのデータが不正です');const paperSettings=normalizePaperSettings(p.paperSettings,papers);if(!paperSettings)throw Error('用紙表示・ロック設定が不正です');const gridMode=p.gridMode==='fixed'?'fixed':'paper';const lines=p.lines.map(l=>{if(!l||!validWorkPoint(l.a)||!validWorkPoint(l.b)||(p.paper===undefined&&p.papers===undefined&&(!inside(l.a,paper)||!inside(l.b,paper)))||!['M','V','U','B'].includes(l.type)||dist(l.a,l.b)<EPS)throw Error('不正な折り線があります');return{a:pt(l.a.x,l.a.y),b:pt(l.b.x,l.b.y),type:l.type};});return{id:p.id!=null&&String(p.id)?String(p.id):draft?null:uid(),name:typeof p.name==='string'&&p.name.trim()?p.name.trim():'無題',lines,paper,papers,paperGrids,paperSettings,gridMode,activePaperIndex,gridExtended:p.gridExtended===true,division:Math.max(1,Math.min(128,Math.round(Number(p.division)||16))),showGrid:p.showGrid!==false,snap:p.snap!==false,updatedAt:typeof p.updatedAt==='string'?p.updatedAt:new Date().toISOString()};}
+export function normalize(p,draft=false){if(!p||!Array.isArray(p.lines))throw Error('作品データの形式が正しくありません');const papers=p.papers===undefined?normalizePapers([p.paper===undefined?normalizePaper():p.paper]):normalizePapers(p.papers);const activePaperIndex=Number.isInteger(p.activePaperIndex)&&p.activePaperIndex>=0&&p.activePaperIndex<papers?.length?p.activePaperIndex:0;const paper=papers?.[activePaperIndex];if(!paper)throw Error('用紙の外周が不正です');const paperGrids=normalizePaperGrids(p.paperGrids,papers);if(!paperGrids)throw Error('用紙グリッドのデータが不正です');const paperSettings=normalizePaperSettings(p.paperSettings,papers);if(!paperSettings)throw Error('用紙表示・ロック設定が不正です');const gridMode=p.gridMode==='fixed'?'fixed':'paper';const lines=p.lines.map(l=>{if(!l||!validWorkPoint(l.a)||!validWorkPoint(l.b)||(p.paper===undefined&&p.papers===undefined&&(!inside(l.a,paper)||!inside(l.b,paper)))||!['M','V','U','B'].includes(l.type)||dist(l.a,l.b)<EPS)throw Error('不正な折り線があります');return{a:pt(l.a.x,l.a.y),b:pt(l.b.x,l.b.y),type:l.type};});return{id:p.id!=null&&String(p.id)?String(p.id):draft?null:uid(),name:typeof p.name==='string'&&p.name.trim()?p.name.trim():'無題',lines,paper,papers,paperGrids,paperSettings,gridMode,activePaperIndex,gridExtended:p.gridExtended===true,division:Math.max(1,Math.min(MAX_GRID_DIVISION,Math.round(Number(p.division)||16))),showGrid:p.showGrid!==false,snap:p.snap!==false,updatedAt:typeof p.updatedAt==='string'?p.updatedAt:new Date().toISOString()};}
 function getProjects(){let p;try{const raw=localStorage.getItem(KEYS.projects);p=raw===null?[]:JSON.parse(raw);}catch{throw Error('作品一覧を読み込めません。上書きせずに停止しました');}if(!Array.isArray(p))throw Error('作品一覧データが不正です');return p.map(x=>normalize(x));}
 const content=p=>JSON.stringify({name:p.name,lines:p.lines,paper:p.paper,papers:p.papers,paperGrids:p.paperGrids,paperSettings:p.paperSettings,gridMode:p.gridMode,activePaperIndex:p.activePaperIndex,gridExtended:p.gridExtended,division:p.division,showGrid:p.showGrid,snap:p.snap});
 // The app replaces line arrays and freezes paper metadata. A shallow

@@ -1,4 +1,5 @@
 // Workspace preferences and loupe geometry. No document geometry is changed.
+import {MAX_GRID_DIVISION} from './paper-grid.js?v=2.7.8';
 export const DEFAULT_FAVORITES=Object.freeze(['draw','multi','move','vertexMove']);
 export const FAVORITE_TOOLS=Object.freeze(['draw','extend','bisector','angleMulti','perpBisector','perpMulti','perpendicular','parallel','divide','ratio','split','select','multi','typeSelect','chain','copy','move','mirror','rotate','rotateMove','vertexMove','mergePoint','delete','paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin','paperRect','paperEdge','paperVertex','paperInsert','paperRemove','pan']);
 export const LOUPE_ZOOMS=Object.freeze([2,3,4]);
@@ -6,7 +7,7 @@ export const LOUPE_ZOOMS=Object.freeze([2,3,4]);
 export function normalizeGridDivision(value,fallback=16){
  const n=(typeof value==='number'||typeof value==='string'&&value.trim()!=='')?Number(value):NaN;
  const safe=Number.isFinite(fallback)?fallback:16;
- return Math.min(128,Math.max(1,Math.round(Number.isFinite(n)?n:safe)));
+ return Math.min(MAX_GRID_DIVISION,Math.max(1,Math.round(Number.isFinite(n)?n:safe)));
 }
 export function normalizeFavorites(value){
  if(!Array.isArray(value)||value.length!==4)return null;

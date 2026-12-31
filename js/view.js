@@ -1,15 +1,15 @@
-import {loupeLayout} from './workspace-ui.js?v=2.7.7';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.7.7';
-import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines} from './state.js?v=2.7.7';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.7.7';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.7.7';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.7.7';
-import {vertexData} from './snap.js?v=2.7.7';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.7.7';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.7.7';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.7.7';
-import {paperDimensions as measurePaper} from './paper-settings.js?v=2.7.7';
-import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.7.7';
+import {loupeLayout} from './workspace-ui.js?v=2.7.8';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.7.8';
+import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines} from './state.js?v=2.7.8';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.7.8';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.7.8';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.7.8';
+import {vertexData} from './snap.js?v=2.7.8';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.7.8';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.7.8';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.7.8';
+import {paperDimensions as measurePaper} from './paper-settings.js?v=2.7.8';
+import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.7.8';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -182,7 +182,7 @@ export function drawGrid(){
  let count=0,parts=[];
  const flush=()=>{if(parts.length)el('path',{...attrs,d:parts.join(' ')},group);parts=[];};
  for(const l of gridLines(domains,state.grid)){
-  if(count++<512)el('line',{...attrs,x1:n(l.a.x),y1:n(l.a.y),x2:n(l.b.x),y2:n(l.b.y)},group);
+  if(count++<2*(MAX_GRID_DIVISION+1))el('line',{...attrs,x1:n(l.a.x),y1:n(l.a.y),x2:n(l.b.x),y2:n(l.b.y)},group);
   else{parts.push('M'+n(l.a.x)+' '+n(l.a.y)+'L'+n(l.b.x)+' '+n(l.b.y));if(parts.length>=64)flush();}
  }
  flush();
@@ -468,7 +468,7 @@ export function renderGridControls(){
  $('division').value=String(state.grid);
  $('divisionSlider').value=String(state.grid);
  $('divisionHalf').disabled=state.grid<=1;
- $('divisionDouble').disabled=state.grid>=128;
+ $('divisionDouble').disabled=state.grid>=MAX_GRID_DIVISION;
 }
 export function renderQuickSettings(){
  $('gridQuick')?.classList.toggle('active',state.showGrid);

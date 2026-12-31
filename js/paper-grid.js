@@ -1,8 +1,9 @@
 // A material lattice has a similarity coordinate frame and (after a join) an
 // optional convex region. The canvas lattice is a separate fixed reference.
 // All visible segments, snap points and reflection axes share these domains.
-import {SIZE,EPS,pt,add,sub,mul,dot,cross,dist,lerp,inside,normalizePaper,signedArea,gridBounds,gridAreaContains,gridSegment,lineDist,papersOverlap} from './geometry.js?v=2.7.7';
+import {SIZE,EPS,pt,add,sub,mul,dot,cross,dist,lerp,inside,normalizePaper,signedArea,gridBounds,gridAreaContains,gridSegment,lineDist,papersOverlap} from './geometry.js?v=2.7.8';
 export const MAX_GRID_REGIONS=64;
+export const MAX_GRID_DIVISION=256;
 export const MIN_GRID_SCALE=.01,MAX_GRID_SCALE=100;
 export const frameScale=f=>f.scale??1;
 export const frameDivision=(f,fallback)=>f?.division??fallback;
@@ -63,7 +64,7 @@ export function normalizePaperGrids(raw,papers){
   for(const r of set){
    if(!r||!r.origin||![r.origin.x,r.origin.y,r.angle].every(Number.isFinite)||Math.abs(r.origin.x)>ORIGIN_LIMIT||Math.abs(r.origin.y)>ORIGIN_LIMIT)return null;
    const scale=r.scale===undefined?1:r.scale;if(!scaleValid(scale))return null;
-   if(r.division!==undefined&&(!Number.isInteger(r.division)||r.division<1||r.division>128))return null;
+   if(r.division!==undefined&&(!Number.isInteger(r.division)||r.division<1||r.division>MAX_GRID_DIVISION))return null;
    const mask=r.mask==null?null:normalizePaper(r.mask);
    if(r.mask!=null&&!mask)return null;
    if(mask&&regions.some(q=>q.mask&&papersOverlap(q.mask,mask)))return null;

@@ -1,6 +1,6 @@
 // Pure multi-section geometry: all generated lines have one shared length
 // (angle) or one shared signed interval (perpendicular), within the paper.
-import {EPS,pt,add,sub,mul,dot,cross,unit,normal,lerp,clip,line,clamp,inside,lineDist,getPaper} from './geometry.js?v=2.7.7';
+import {EPS,pt,add,sub,mul,dot,cross,unit,normal,lerp,clip,line,clamp,inside,lineDist,getPaper} from './geometry.js?v=2.7.8';
 
 export const MIN_PARTS=3,MAX_PARTS=128;
 export const isMultiTool=tool=>tool==='angleMulti'||tool==='perpMulti';
