@@ -1,10 +1,12 @@
 // A material lattice has a similarity coordinate frame and (after a join) an
 // optional convex region. The canvas lattice is a separate fixed reference.
 // All visible segments, snap points and reflection axes share these domains.
-import {SIZE,EPS,pt,add,sub,mul,dot,cross,dist,lerp,inside,normalizePaper,signedArea,gridBounds,gridAreaContains,gridSegment,lineDist,papersOverlap} from './geometry.js?v=2.7.2';
+import {SIZE,EPS,pt,add,sub,mul,dot,cross,dist,lerp,inside,normalizePaper,signedArea,gridBounds,gridAreaContains,gridSegment,lineDist,papersOverlap} from './geometry.js?v=2.7.3';
 export const MAX_GRID_REGIONS=64;
 export const MIN_GRID_SCALE=.01,MAX_GRID_SCALE=100;
 export const frameScale=f=>f.scale??1;
+export const frameDivision=(f,fallback)=>f?.division??fallback;
+const divisionField=n=>n==null?{}:{division:n};
 const scaleValid=n=>Number.isFinite(n)&&n>=MIN_GRID_SCALE&&n<=MAX_GRID_SCALE;
 const scaleField=n=>Math.abs(n-1)<1e-12?{}:{scale:n};
 const ORIGIN_LIMIT=1e7;
@@ -22,7 +24,7 @@ export function fromGrid(p,frame){
  const [c,s]=basis(frame);return add(frame.origin,mul(pt(c*p.x-s*p.y,s*p.x+c*p.y),frameScale(frame)));
 }
 function sameFrame(a,b){
- return dist(a.origin,b.origin)<EPS&&Math.abs(wrap(a.angle-b.angle))<1e-10&&Math.abs(frameScale(a)-frameScale(b))<1e-10;
+ return dist(a.origin,b.origin)<EPS&&Math.abs(wrap(a.angle-b.angle))<1e-10&&Math.abs(frameScale(a)-frameScale(b))<1e-10&&a.division===b.division;
 }
 // Intersect two convex polygons. Remove near-duplicate and redundant
 // collinear vertices so a cut/intersection does not accumulate extra points.
@@ -61,10 +63,11 @@ export function normalizePaperGrids(raw,papers){
   for(const r of set){
    if(!r||!r.origin||![r.origin.x,r.origin.y,r.angle].every(Number.isFinite)||Math.abs(r.origin.x)>ORIGIN_LIMIT||Math.abs(r.origin.y)>ORIGIN_LIMIT)return null;
    const scale=r.scale===undefined?1:r.scale;if(!scaleValid(scale))return null;
+   if(r.division!==undefined&&(!Number.isInteger(r.division)||r.division<1||r.division>128))return null;
    const mask=r.mask==null?null:normalizePaper(r.mask);
    if(r.mask!=null&&!mask)return null;
    if(mask&&regions.some(q=>q.mask&&papersOverlap(q.mask,mask)))return null;
-   regions.push({origin:pt(r.origin.x,r.origin.y),angle:wrap(r.angle),mask,...scaleField(scale)});
+   regions.push({origin:pt(r.origin.x,r.origin.y),angle:wrap(r.angle),mask,...scaleField(scale),...divisionField(r.division)});
   }
   result.push(regions);
  }
@@ -83,7 +86,7 @@ export function restrictGrids(set,paper){
  return clipped;
 }
 export function rigidGrids(set,paper,convert,angle,scale=1){
- return restrictGrids(set,paper).map(r=>({origin:convert(r.origin),angle:wrap(r.angle+angle),mask:r.mask?r.mask.map(convert):null,...scaleField(frameScale(r)*scale)}));
+ return restrictGrids(set,paper).map(r=>({origin:convert(r.origin),angle:wrap(r.angle+angle),mask:r.mask?r.mask.map(convert):null,...scaleField(frameScale(r)*scale),...divisionField(r.division)}));
 }
 export function joinedGrids(fixedSet,fixedPaper,movingSet,movedPaper){
  if(fixedSet.length===1&&movingSet.length===1&&!fixedSet[0].mask&&!movingSet[0].mask&&sameFrame(fixedSet[0],movingSet[0]))return fixedSet;
@@ -111,7 +114,7 @@ export const domainsAt=(raw,domains)=>domains.filter(d=>containsLocal(toGrid(raw
 export const domainContains=(raw,domains)=>domainsAt(raw,domains).length>0;
 const latticeBounds=(d,step,k)=>[Math.ceil((d.bounds[k+'0']-EPS)/step),Math.floor((d.bounds[k+'1']+EPS)/step)];
 const domainStep=(d,division)=>{
- const base=SIZE/division,b=d.bounds;
+ const base=SIZE/frameDivision(d.frame,division),b=d.bounds;
  return base*Math.max(1,Math.ceil(Math.max(b.x1-b.x0,b.y1-b.y0)/(base*4096)));
 };
 const clampInt=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
@@ -190,6 +193,6 @@ export function nearestDomainAxis(raw,domains,division,zoom,orientation='both'){
  return best;
 }
 export function roundInFrame(raw,frame,division){
- const step=SIZE/division,q=toGrid(raw,frame);
+ const step=SIZE/frameDivision(frame,division),q=toGrid(raw,frame);
  return fromGrid(pt(Math.round(q.x/step)*step,Math.round(q.y/step)*step),frame);
 }

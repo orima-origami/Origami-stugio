@@ -1,9 +1,9 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state,currentGridDomains} from './state.js?v=2.7.2';
-import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper,clip} from './geometry.js?v=2.7.2';
+import {state,currentGridDomains,visibleLines,visibleLineEntries,visibleBoundary,visiblePoint} from './state.js?v=2.7.3';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper,clip} from './geometry.js?v=2.7.3';
 
-import {nearestDomainPoint,domainCrossings,domainContains,domainsAt} from './paper-grid.js?v=2.7.2';
+import {nearestDomainPoint,domainCrossings,domainContains,domainsAt} from './paper-grid.js?v=2.7.3';
 
 const vertexCaches=[{},{}];
 const priority={endpoint:0,intersection:0,'boundary-intersection':0,corner:0,'grid-line':1,grid:2,line:3};
@@ -12,12 +12,13 @@ export const snapRadius=()=>state.snapTolerance/Math.max(state.zoom,1e-9);
 
 // Cache and deduplicate vertices by a tolerance-aware spatial hash.
 export function vertexData(source=state.lines,includeBoundary=true){
-  const cache=vertexCaches[Number(includeBoundary)],paper=includeBoundary?state.papers:null;
-  if(cache.source===source&&cache.paper===paper)return cache.vertices;
+  const cache=vertexCaches[Number(includeBoundary)],paper=state.papers,settings=state.paperSettings;
+  if(cache.source===source&&cache.paper===paper&&cache.settings===settings)return cache.vertices;
+  const original=source;source=visibleLines(source);
   const points=[], buckets=new Map(), step=EPS;
   const key=(x,y)=>x+','+y;
   function insert(p,kind){
-    if(!validWorkPoint(p))return;
+    if(!validWorkPoint(p)||!visiblePoint(p))return;
     const x=Math.floor(p.x/step),y=Math.floor(p.y/step);
     for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
       const list=buckets.get(key(x+dx,y+dy))||[];
@@ -27,7 +28,7 @@ export function vertexData(source=state.lines,includeBoundary=true){
     if(!buckets.has(k))buckets.set(k,[]);
     buckets.get(k).push(v);points.push(v);
   }
-  const edges=includeBoundary?boundary():[];
+  const edges=includeBoundary?visibleBoundary():[];
   for(const l of edges)insert(l.a,'corner');
   // Real finite paper edges intersect real finite creases. Derive these
   // points, never store them as persistent vertices or imaginary extensions.
@@ -53,13 +54,16 @@ export function vertexData(source=state.lines,includeBoundary=true){
       const p=intersection(a.l,b.l);if(p)insert(p,'intersection');
     }
   }
-  Object.assign(cache,{source,paper,vertices:points});return points;
+  Object.assign(cache,{source:original,paper,settings,vertices:points});return points;
 }
 export function nearestLine(raw,includeBoundary=false){
   let best=12/Math.max(state.zoom,1e-9),index=-1;
-  const source=includeBoundary?[...state.lines,...boundary()]:state.lines;
-  source.forEach((l,i)=>{const d=lineDist(raw,l);if(d<best){best=d;index=i;}});
-  return index<0?null:{index,line:source[index]};
+  const entries=visibleLineEntries(),edges=includeBoundary?visibleBoundary():[];
+  let target=null;
+  for(const e of [...entries,...edges.map((line,i)=>({line,index:state.lines.length+i}))]){
+   const d=lineDist(raw,e.line);if(d<best){best=d;index=e.index;target=e.line;}
+  }
+  return index<0?null:{index,line:state.lines[index]||target};
 }
 const vertexKinds=new Set(['endpoint','intersection','boundary-intersection','corner']);
 function preference(c,mode=state.snapPriority){
@@ -104,7 +108,7 @@ export function snapOnLineInfo(raw,l){
     }
   }
   if(state.snapLines){
-    for(const m of [...state.lines,...boundary()]){
+    for(const m of [...visibleLines(),...visibleBoundary()]){
       const q=intersection(l,m);
       if(q&&dist(q,p)<=radius+EPS)cs.push({...candidate(project(q,l),m.type==='B'||l.type==='B'?'boundary-intersection':'intersection'),fromLine:true});
     }
@@ -139,7 +143,7 @@ export function snapPointInfo(raw,{source=state.lines,preferGrid=false}={}){
   const grid=state.snapGrid?gridPoint(raw):null;
   if(grid)cs.push(grid);
   if(state.snapLines){
-    for(const l of [...source,...boundary()]){
+    for(const l of [...visibleLines(source),...visibleBoundary()]){
       const p=project(raw,l);
       if(dist(raw,p)>radius||!inside(p,area))continue;
       projections.push({...candidate(p,'line'),targetLine:l});
@@ -233,7 +237,7 @@ export function translationSnap(context,rawOffset){
   if(gridActive){offset=sub(grid.p,anchor);snap=grid;}
   if(!state.snapLines&&!state.snapVertices)return {offset,snap};
   if(state.snapLines&&!context.lineQuery){
-    context.lineQuery=snapBins([...targets,...boundary()],l=>({
+    context.lineQuery=snapBins([...visibleLines(targets),...visibleBoundary()],l=>({
       x0:Math.min(l.a.x,l.b.x),x1:Math.max(l.a.x,l.b.x),
       y0:Math.min(l.a.y,l.b.y),y1:Math.max(l.a.y,l.b.y)
     }));

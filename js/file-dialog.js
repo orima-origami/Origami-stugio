@@ -1,9 +1,9 @@
 // Preview/confirmation dialogs. No live geometry mutation before confirmation.
-import {$,status} from './ui.js?v=2.7.2';
-import {prepareCreaseImport,commitCreaseImport,projectData,download,exportName} from './storage.js?v=2.7.2';
-import {makeCP,makeFOLD,validateCPBoundary,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.2';
-import {exportTarget,imagePlan,imageSVG,pngBlob} from './image-export.js?v=2.7.2';
-import {SIZE,contentBounds} from './geometry.js?v=2.7.2';
+import {$,status} from './ui.js?v=2.7.3';
+import {prepareCreaseImport,commitCreaseImport,projectData,download,exportName} from './storage.js?v=2.7.3';
+import {makeCP,makeFOLD,validateCPBoundary,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.3';
+import {exportTarget,imagePlan,imageSVG,pngBlob} from './image-export.js?v=2.7.3';
+import {SIZE,contentBounds} from './geometry.js?v=2.7.3';
 
 let importSession=null,importReadId=0,exportSession=null,exportBusy=false;
 const message=(id,text='')=>{$(id).textContent=text;};
@@ -88,6 +88,7 @@ function updateExport(){
   const plan=imagePlan(target,options);preview('exportPreview',plan);
   message('exportSummary',countText(plan.papers,plan.lines)+(isImage(f)?'\n画像：'+plan.width+' × '+plan.height+' px':'\n交点と外周で分割して出力します。'));
   const warnings=[];
+  if(exportSession.project.paperSettings?.some(p=>!p.visible))warnings.push('非表示の用紙も、出力対象に含まれる場合は出力されます。');
   if(f==='cp'){
    if(aux)warnings.push('補助線を拡張線種0として出力します。読み込み先のアプリによっては非対応です。');
    else if(target.lines.some(l=>l.type==='U'))warnings.push('標準CPでは補助線を出力しません。');

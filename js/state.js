@@ -1,9 +1,10 @@
-import {getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems} from './geometry.js?v=2.7.2';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.7.2';
+import {getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine} from './geometry.js?v=2.7.3';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.7.3';
+import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.7.3';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.
-let gridOwner=null,gridSets=null,domainCache={};
+let gridOwner=null,gridSets=null,domainCache={},settingsOwner=null,settingsSets=null,visibleCache={},selectCache={};
 function deepFreeze(v){if(v&&typeof v==='object'){Object.values(v).forEach(deepFreeze);Object.freeze(v);}return v;}
 function installGrids(grids){gridOwner=getPapers();gridSets=deepFreeze(grids);domainCache={};}
 function getGrids(){if(gridOwner!==getPapers())installGrids(defaultPaperGrids(getPapers()));return gridSets;}
@@ -11,14 +12,45 @@ export function restorePaperGrids(raw){
  const grids=normalizePaperGrids(raw,getPapers());if(!grids)throw Error('用紙グリッドのデータが不正です');
  installGrids(grids);
 }
+function installSettings(settings){settingsOwner=getPapers();settingsSets=deepFreeze(settings);domainCache={};}
+function getSettings(){if(settingsOwner!==getPapers())installSettings(defaultPaperSettings(getPapers()));return settingsSets;}
+export function restorePaperSettings(raw){const settings=normalizePaperSettings(raw,getPapers());if(!settings)throw Error('用紙設定が不正です');installSettings(settings);}
+export const paperEditable=i=>!!state.paperSettings[i]?.visible&&!state.paperSettings[i].locked;
+export const visiblePapers=()=>state.papers.filter((_,i)=>state.paperSettings[i].visible);
+export const visibleBoundary=()=>visiblePapers().flatMap(p=>boundary(p));
+export const canChangeLines=lines=>protectedMaterialUnchanged(state.lines,lines,state.papers,state.paperSettings);
+export const visiblePoint=p=>pointVisible(p,state.papers,state.paperSettings);
+export function visibleLineEntries(source=state.lines){
+ if(visibleCache.source===source&&visibleCache.papers===state.papers&&visibleCache.settings===state.paperSettings)return visibleCache.entries;
+ const entries=visibleEntries(source,state.papers,state.paperSettings);
+ visibleCache={source,papers:state.papers,settings:state.paperSettings,entries,lines:entries.map(x=>x.line)};
+ return entries;
+}
+export function visibleLines(source=state.lines){
+ if(state.paperSettings.every(s=>s.visible))return source;
+ visibleLineEntries(source);return visibleCache.lines;
+}
+export function selectableLine(index){
+ if(!hasProtected(state.paperSettings))return !!state.lines[index];
+ if(selectCache.lines!==state.lines||selectCache.papers!==state.papers||selectCache.settings!==state.paperSettings)selectCache={lines:state.lines,papers:state.papers,settings:state.paperSettings,allowed:new Map()};
+ if(!selectCache.allowed.has(index))selectCache.allowed.set(index,!!state.lines[index]&&!protectedLine(state.lines[index],state.papers,state.paperSettings));
+ return selectCache.allowed.get(index);
+}
+export function changePaperSettings(index,patch){
+ if(!state.paperSettings[index])return false;
+ const next=state.paperSettings.map((s,i)=>i===index?{...s,...patch}:s),normalized=normalizePaperSettings(next,state.papers);
+ if(!normalized||samePaperSettings(normalized,state.paperSettings))return false;
+ record();installSettings(normalized);state.pending=null;state.selected.clear();state.rangeRevision++;return true;
+}
 export function currentGridDomains(all=false){
  const papers=state.papers,grids=state.paperGrids,mode=state.gridMode,extended=state.gridExtended;
  const index=all||state.allowOutside?-1:state.activePaperIndex,key=[index,mode,extended].join(':');
+ const indices=papers.map((_,i)=>i).filter(i=>(index===-1||i===index)&&state.paperSettings[i].visible);
  if(domainCache.papers!==papers||domainCache.grids!==grids)domainCache={papers,grids,values:{}};
- return domainCache.values[key]??=(gridDomainsFor(papers,mode==='fixed'?defaultPaperGrids(papers):grids,extended,index===-1?undefined:[index]));
+ return domainCache.values[key]??=(gridDomainsFor(papers,mode==='fixed'?defaultPaperGrids(papers):grids,extended,indices));
 }
 export const state={
- get paper(){return getPaper();},set paper(value){setPaper(value);},get papers(){return getPapers();},get paperGrids(){return getGrids();},gridMode:'paper',preservePaperShape:true,get activePaperIndex(){return getPaperIndex();},gridExtended:false,allowOutside:true,
+ get paper(){return getPaper();},set paper(value){setPaper(value);},get papers(){return getPapers();},get paperGrids(){return getGrids();},get paperSettings(){return getSettings();},gridMode:'paper',preservePaperShape:true,get activePaperIndex(){return getPaperIndex();},gridExtended:false,allowOutside:true,
  lines:[], selected:new Set(), undo:[], redo:[], tool:'draw', attribute:'M', pending:null, marks:[], analysisModes:[], analysisReports:{},
  projectId:null, projectName:'無題', grid:16, showGrid:true, snap:true,
  autoSplit:false, overwriteLines:true, alternateFolds:true, angleParts:3, perpParts:3, showConstructionPoints:true, showVertices:true, snapVertices:true, snapGrid:true, snapLines:true, gridAlways:true, snapTolerance:12, snapPriority:"balanced", showSnapTarget:true, angleSnap:false, angleStep:45, snapTarget:null, inputMode:'auto', lastPenAt:-Infinity, penDown:false,
@@ -47,21 +79,29 @@ export function enableAnalysis(mode){
 export function clearAnalysis(){
  state.analysisModes=[];state.analysisReports={};state.marks=[];analysisCache=null;
 }
-const snapshot=()=>({lines:copy(state.lines),paper:copy(state.paper),papers:copy(state.papers),paperGrids:copy(state.paperGrids),activePaperIndex:state.activePaperIndex});
+const snapshot=()=>({lines:copy(state.lines),paper:copy(state.paper),papers:copy(state.papers),paperGrids:copy(state.paperGrids),paperSettings:copy(state.paperSettings),activePaperIndex:state.activePaperIndex});
 export function record(){state.undo.push(snapshot());if(state.undo.length>100)state.undo.shift();state.redo=[];}
-export function replaceLines(next,selection=[]){record();state.lines=next;state.selected=new Set(selection);state.pending=null;refreshAnalysis();}
+export function replaceLines(next,selection=[]){if(!protectedMaterialUnchanged(state.lines,next,state.papers,state.paperSettings))return false;record();state.lines=next;state.selected=new Set(selection.filter(selectableLine));state.pending=null;refreshAnalysis();return true;}
 export function choosePaper(index){
  if(index===state.activePaperIndex)return true;
  if(!selectPaperIndex(index))return false;
  state.pending=null;state.rangeRevision++;return true;
 }
-export function replaceDocument(papers,lines=state.lines,index=state.activePaperIndex,grids=undefined){
+export function replaceDocument(papers,lines=state.lines,index=state.activePaperIndex,grids=undefined,settings=undefined){
  const normalized=normalizePapers(papers);
  if(!normalized||index<0||index>=normalized.length)return false;
  const nextGrids=normalizePaperGrids(grids??(normalized.length===state.papers.length?state.paperGrids:undefined),normalized);
  if(!nextGrids)return false;
- if(samePapers(normalized,state.papers)&&lines===state.lines&&sameGridSets(nextGrids,state.paperGrids))return false;
- record();setPapers(normalized,index);installGrids(nextGrids);state.lines=lines;state.selected.clear();state.pending=null;refreshAnalysis();state.rangeRevision++;return true;
+ const prior=state.paperSettings,nextSettings=normalizePaperSettings(settings??(normalized.length===state.papers.length?prior:undefined),normalized);
+ if(!nextSettings)return false;
+ // Protected sheets must stay physically unchanged, as must their material.
+ if(!protectedMaterialUnchanged(state.lines,lines,state.papers,prior))return false;
+ for(let i=0;i<prior.length;i++)if(!paperEditable(i)){
+  const j=normalized.findIndex(p=>samePaper(p,state.papers[i]));
+  if(j<0||!sameGridSets([nextGrids[j]],[state.paperGrids[i]])||!samePaperSettings([nextSettings[j]],[prior[i]]))return false;
+ }
+ if(samePapers(normalized,state.papers)&&lines===state.lines&&sameGridSets(nextGrids,state.paperGrids)&&samePaperSettings(nextSettings,prior))return false;
+ record();setPapers(normalized,index);installGrids(nextGrids);installSettings(nextSettings);state.lines=lines;state.selected.clear();state.pending=null;refreshAnalysis();state.rangeRevision++;return true;
 }
 export function replacePaper(paper){
  if(samePaper(paper,state.paper))return false;
@@ -74,8 +114,8 @@ export function history(direction){
  to.push(snapshot());const entry=from.pop();state.lines=Array.isArray(entry)?entry:entry.lines;
  if(!Array.isArray(entry)){
   const papers=entry.papers||[entry.paper],index=entry.activePaperIndex||0;
-  const grids=normalizePaperGrids(entry.paperGrids,papers)||defaultPaperGrids(papers);
-  if(!samePapers(papers,state.papers)||index!==state.activePaperIndex||!sameGridSets(grids,state.paperGrids)){setPapers(papers,index);installGrids(grids);}
+  const grids=normalizePaperGrids(entry.paperGrids,papers)||defaultPaperGrids(papers),settings=normalizePaperSettings(entry.paperSettings,papers)||defaultPaperSettings(papers);
+  if(!samePapers(papers,state.papers)||index!==state.activePaperIndex||!sameGridSets(grids,state.paperGrids)||!samePaperSettings(settings,state.paperSettings)){setPapers(papers,index);installGrids(grids);installSettings(settings);}
  }
  state.selected.clear();state.pending=null;refreshAnalysis();state.rangeRevision++;return true;
 }

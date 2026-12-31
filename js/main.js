@@ -1,13 +1,13 @@
-import {state,history,enableAnalysis,clearAnalysis} from './state.js?v=2.7.2';
-import {$,status,bindPanels,isPaperTool,longPressCopy} from './ui.js?v=2.7.2';
-import * as v from './view.js?v=2.7.2';
-import * as t from './tools.js?v=2.7.2';
-import {setMultiCount} from './multi-tool.js?v=2.7.2';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.7.2';
-import * as s from './storage.js?v=2.7.2';
-import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.7.2';
-import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList} from './paper-tool.js?v=2.7.2';
-import {bindInput,inputStatus} from './input.js?v=2.7.2';
+import {state,history,enableAnalysis,clearAnalysis,changePaperSettings} from './state.js?v=2.7.3';
+import {$,status,bindPanels,isPaperTool,longPressCopy} from './ui.js?v=2.7.3';
+import * as v from './view.js?v=2.7.3';
+import * as t from './tools.js?v=2.7.3';
+import {setMultiCount} from './multi-tool.js?v=2.7.3';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.7.3';
+import * as s from './storage.js?v=2.7.3';
+import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.7.3';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.7.3';
+import {bindInput,inputStatus} from './input.js?v=2.7.3';
 function theorem(mode){if(enableAnalysis(mode)){v.render();status(v.analysisText(mode));}}
 const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{clearAnalysis();v.render();status('定理違反マークを解除しました');},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:()=>showExportDialog('svg'),png:()=>showExportDialog('png'),fold:()=>showExportDialog('fold'),cp:()=>showExportDialog('cp'),importCrease:()=>{$('exchangeFileInput').value='';$('exchangeFileInput').click();},backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
@@ -23,6 +23,17 @@ if($('editReselect'))$('editReselect').onclick=t.reselectEditSource;
 if($('paperChooser'))$('paperChooser').onchange=()=>{
  cancelInputGesture();state.rangeRevision++;selectPaperFromList(Number($('paperChooser').value));v.renderPaperChooser();s.autoSave();
 };
+for(const [id,key] of [['paperVisible','visible'],['paperLocked','locked']])if($(id))$(id).onchange=()=>{
+ cancelInputGesture();
+ if(changePaperSettings(state.activePaperIndex,{[key]:$(id).checked})){
+  v.clearPreview();v.render();t.resumeAfterReset();s.autoSave();status('用紙 '+(state.activePaperIndex+1)+'：'+(key==='visible'?($(id).checked?'表示':'非表示'):($(id).checked?'ロック':'ロック解除')));
+ }
+};
+if($('paperPivotMode')){$('paperPivotMode').value='center';$('paperPivotMode').onchange=()=>{cancelInputGesture();state.rangeRevision++;changePaperPivotMode();};}
+if($('paperEdgeLabels'))$('paperEdgeLabels').onchange=()=>v.renderPaperHandles();
+if($('paperPickPivot'))$('paperPickPivot').onclick=()=>{cancelInputGesture();pickPaperPivot();};
+if($('paperDivisionApply'))$('paperDivisionApply').onclick=()=>{cancelInputGesture();applyPaperDivision();s.autoSave();};
+if($('paperDivisionInherit'))$('paperDivisionInherit').onclick=()=>{cancelInputGesture();applyPaperDivision(true);s.autoSave();};
 if($('paperPlacementSnap')){
  $('paperPlacementSnap').value='step';$('paperPlacementSnap').onchange=()=>{state.rangeRevision++;cancelInputGesture();v.clearPreview();status('用紙の吸着基準を変更しました');};
 }

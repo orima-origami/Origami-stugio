@@ -1,10 +1,10 @@
 // Atomic convex-piece operations. Geometry remains in world coordinates;
 // material grid frames travel with each piece. Touching pieces are independent
 // until a successful full-edge join.
-import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint,paperCenter,rotate} from './geometry.js?v=2.7.2';
-import {overlapLength} from './topology.js?v=2.7.2';
-import {planMirrorPlacement} from './edit-transform.js?v=2.7.2';
-import {defaultPaperGrids,normalizePaperGrids,restrictGrids,rigidGrids,joinedGrids,MIN_GRID_SCALE,MAX_GRID_SCALE} from './paper-grid.js?v=2.7.2';
+import {EPS,MAX_PAPERS,pt,add,sub,mul,dot,cross,dist,unit,normal,lerp,inside,normalizePaper,normalizePapers,clip,clipSegment,intersection,param,segments,sameLine,validWorkPoint,paperCenter,rotate} from './geometry.js?v=2.7.3';
+import {overlapLength} from './topology.js?v=2.7.3';
+import {planMirrorPlacement} from './edit-transform.js?v=2.7.3';
+import {defaultPaperGrids,normalizePaperGrids,restrictGrids,rigidGrids,joinedGrids,MIN_GRID_SCALE,MAX_GRID_SCALE} from './paper-grid.js?v=2.7.3';
 const fail=reason=>({ok:false,reason});
 export const pieceEdge=(papers,ref)=>{
  const p=papers[ref?.piece],i=ref?.edge;
@@ -38,7 +38,7 @@ export function splitPiece(papers,lines,index,a,b,{grids=defaultPaperGrids(paper
  const nextLines=lines.flatMap(l=>{const p=intersection(l,cut);return p?segments(l,[param(p,l)]):[l];});
  const nextGrids=normalizePaperGrids([...grids.slice(0,index),restrictGrids(grids[index],one),restrictGrids(grids[index],two),...grids.slice(index+1)],next);
  if(!nextGrids)return fail('gridLimit');
- return {ok:true,papers:next,lines:nextLines,index,cut,grids:nextGrids};
+ return {ok:true,papers:next,lines:nextLines,index,cut,grids:nextGrids,paperSources:[...papers.slice(0,index).map((_,i)=>i),index,index,...papers.slice(index+1).map((_,i)=>i+index+1)]};
 }
 // Partition each crease at actual boundaries, transporting only the
 // portion on the selected piece. A shared boundary crease is retained on
@@ -91,7 +91,7 @@ export function copyPiece(papers,lines,index,offset,{autoSplit=false,grids=defau
  const nextGrids=normalizePaperGrids([...grids,rigidGrids(grids[index],papers[index],convert,0)],next);
  if(!nextGrids)return fail('gridLimit');
  const r=placed.length?planMirrorPlacement(lines,placed,{allowOutside:true,autoSplit}):{ok:true,lines};
- return r.ok?{ok:true,papers:next,lines:r.lines,index:next.length-1,grids:nextGrids,placed}:fail('conflict');
+ return r.ok?{ok:true,papers:next,lines:r.lines,index:next.length-1,grids:nextGrids,placed,paperSources:[...papers.map((_,i)=>i),index]}:fail('conflict');
 }
 
 // Uniform similarity about the material sheet's area centroid (or an
@@ -151,5 +151,5 @@ export function joinPieces(papers,lines,target,source,{autoSplit=false,grids=def
  const mergedGrids=joinedGrids(grids[target.piece],fixed,movingGrids,moved);
  const nextGrids=normalizePaperGrids(grids.flatMap((set,i)=>i===source.piece?[]:i===target.piece?[mergedGrids]:[set]),next);
  if(!nextGrids)return fail('gridLimit');
- return {...r,papers:next,grids:nextGrids,index:target.piece-(source.piece<target.piece?1:0),moved,movingGrids,factor};
+ return {...r,papers:next,grids:nextGrids,index:target.piece-(source.piece<target.piece?1:0),paperSources:papers.map((_,i)=>i).filter(i=>i!==source.piece),moved,movingGrids,factor};
 }
