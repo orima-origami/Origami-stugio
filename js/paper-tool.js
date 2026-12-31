@@ -1,14 +1,14 @@
 // Paper outline editing; a gesture previews a candidate, never edits the
 // document until release or explicit Apply. Outline edits leave creases intact;
 // whole-sheet transforms carry the crease geometry and the material lattice.
-import {state,gridSnapEnabled,replacePaper,replaceDocument,choosePaper,paperEditable,visibleLines,visibleBoundary,changePaperSettings,canChangeLines} from './state.js?v=2.7.6';
-import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,onBoundary,normalizePapers,clip,intersection,workRect,paperEdgeLock,paperVertexLock,scaleOutline,validWorkPoint,paperCenter} from './geometry.js?v=2.7.6';
-import {$,status,hints,isPaperTool,paperListOpen} from './ui.js?v=2.7.6';
-import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.7.6';
-import * as v from './view.js?v=2.7.6';
-import {splitPiece,movePiece,copyPiece,joinPieces,transformPiece,matchingFactor} from './paper-ops.js?v=2.7.6';
+import {state,gridSnapEnabled,replacePaper,replaceDocument,choosePaper,paperEditable,visibleLines,visibleBoundary,changePaperSettings,canChangeLines} from './state.js?v=2.7.7';
+import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,onBoundary,normalizePapers,clip,intersection,workRect,paperEdgeLock,paperVertexLock,scaleOutline,validWorkPoint,paperCenter} from './geometry.js?v=2.7.7';
+import {$,status,hints,isPaperTool,paperListOpen} from './ui.js?v=2.7.7';
+import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.7.7';
+import * as v from './view.js?v=2.7.7';
+import {splitPiece,movePiece,copyPiece,joinPieces,transformPiece,matchingFactor} from './paper-ops.js?v=2.7.7';
 
-import {defaultFrame,roundInFrame,normalizePaperGrids,restrictGrids,frameScale,frameDivision,toGrid} from './paper-grid.js?v=2.7.6';
+import {defaultFrame,roundInFrame,normalizePaperGrids,restrictGrids,frameScale,frameDivision,toGrid} from './paper-grid.js?v=2.7.7';
 const reasons={locked:'用紙がロック中または非表示です。用紙設定を変更してください',shapeLocked:'形状を維持できる範囲でドラッグしてください',gridLimit:'用紙グリッドの領域数・倍率・座標が上限を超えています（最大64領域、格子倍率1〜10000%）',scale:'倍率は1〜10000%の範囲で指定し、極端に短い線分を作らないようにしてください',shape:'凸多角形になるように変更してください（頂点3〜32個、座標は基準用紙の10倍以内）',outside:'折り線が用紙外に出るため変更できません',overlap:'別の用紙と重なるか、外周が不正です',cut:'用紙を2つに分ける直線を指定してください',limit:'用紙は最大16枚、作業座標は基準用紙の10倍以内です',join:'別の用紙の辺を指定してください',length:'同じ長さの辺を指定してください',concave:'接続結果が凸多角形にならないため接続できません',conflict:'配置先に異なる属性の重複線があります',noop:'変更はありません'};
 const radius=()=>16/Math.max(state.zoom,1e-9);
 const vertexAt=(raw,paper=state.paper)=>{

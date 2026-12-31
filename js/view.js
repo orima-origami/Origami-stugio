@@ -1,15 +1,15 @@
-import {loupeLayout} from './workspace-ui.js?v=2.7.6';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.7.6';
-import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines} from './state.js?v=2.7.6';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.7.6';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.7.6';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.7.6';
-import {vertexData} from './snap.js?v=2.7.6';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.7.6';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.7.6';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.7.6';
-import {paperDimensions as measurePaper} from './paper-settings.js?v=2.7.6';
-import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.7.6';
+import {loupeLayout} from './workspace-ui.js?v=2.7.7';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.7.7';
+import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines} from './state.js?v=2.7.7';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.7.7';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.7.7';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.7.7';
+import {vertexData} from './snap.js?v=2.7.7';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.7.7';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.7.7';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.7.7';
+import {paperDimensions as measurePaper} from './paper-settings.js?v=2.7.7';
+import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.7.7';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -458,16 +458,23 @@ export function renderWorkspaceSettings(){
  if($('panelLayout'))$('panelLayout').value=state.panelLayout;
  if($('showFavorites'))$('showFavorites').checked=state.showFavorites;
  if($('showLoupe'))$('showLoupe').checked=state.showLoupe;
+ $('loupeQuick')?.classList.toggle('active',state.showLoupe);
  if($('loupeZoom')){$('loupeZoom').value=String(state.loupeZoom);$('loupeZoom').disabled=!state.showLoupe;}
  state.favorites.forEach((tool,i)=>{if($('favoriteSlot'+i))$('favoriteSlot'+i).value=tool;});
  if(!state.showLoupe)hideLoupe();
  renderFavoriteButtons();return changed;
 }
+export function renderGridControls(){
+ $('division').value=String(state.grid);
+ $('divisionSlider').value=String(state.grid);
+ $('divisionHalf').disabled=state.grid<=1;
+ $('divisionDouble').disabled=state.grid>=128;
+}
 export function renderQuickSettings(){
- for(const [id,active] of [['gridQuick',state.showGrid],['snapQuick',state.snap]]){
-  const b=$(id);if(!b)continue;
-  b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
- }
+ $('gridQuick')?.classList.toggle('active',state.showGrid);
+ $('gridExtendQuick')?.classList.toggle('active',state.gridExtended);
+ const b=$('snapQuick');
+ if(b){b.classList.toggle('active',state.snap);b.setAttribute('aria-pressed',String(state.snap));}
 }
 export function zoomAt(factor,oldPoint,newPoint=oldPoint){const z=clamp(state.zoom*factor,state.baseZoom*.15,state.baseZoom*40),ratio=z/state.zoom;state.offset=pt(newPoint.x-(oldPoint.x-state.offset.x)*ratio,newPoint.y-(oldPoint.y-state.offset.y)*ratio);state.zoom=z;transform(ratio===1);}
 export function zoomCenter(f){const r=$('canvas').getBoundingClientRect();zoomAt(f,pt(r.width/2,r.height/2));}

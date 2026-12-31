@@ -1,4 +1,4 @@
-import {buildSpatialIndex,pointBuckets} from './spatial-index.js?v=2.7.6';
+import {buildSpatialIndex,pointBuckets} from './spatial-index.js?v=2.7.7';
 // Coordinates use a fixed 600×600 reference grid, y downward.
 // The sheet is an independent convex polygon.
 export const SIZE=600, EPS=1e-4;

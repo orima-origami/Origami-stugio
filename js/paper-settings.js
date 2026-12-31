@@ -1,7 +1,7 @@
 // Independent paper access flags and material masking. The drawing itself
 // stays in world coordinates; visibility never deletes or clips saved lines.
-import {EPS,dist,clipSegment,inside,lerp,param,segments,paperBounds,signedArea} from './geometry.js?v=2.7.6';
-import {samePattern} from './topology.js?v=2.7.6';
+import {EPS,dist,clipSegment,inside,lerp,param,segments,paperBounds,signedArea} from './geometry.js?v=2.7.7';
+import {samePattern} from './topology.js?v=2.7.7';
 export const defaultPaperSettings=papers=>papers.map(()=>({visible:true,locked:false}));
 export function normalizePaperSettings(raw,papers){
  if(raw===undefined)return defaultPaperSettings(papers);
