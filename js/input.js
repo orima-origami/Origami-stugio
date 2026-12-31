@@ -1,13 +1,14 @@
+import {setText} from './i18n.js?v=2.8.0';
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.7.10';
-import {dist,pt} from './geometry.js?v=2.7.10';
-import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool,longPressCopy} from './ui.js?v=2.7.10';
-import * as v from './view.js?v=2.7.10';
-import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.7.10';
-import {beginPaperDrag,previewPaperDrag,finishPaperDrag,passivePaperSelection} from './paper-tool.js?v=2.7.10';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.7.10';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap,previewLongPressCopy,finishLongPressCopy,beginVertexDrag,previewVertexDrag,finishVertexDrag} from './tools.js?v=2.7.10';
+import {state} from './state.js?v=2.8.0';
+import {dist,pt} from './geometry.js?v=2.8.0';
+import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool,longPressCopy} from './ui.js?v=2.8.0';
+import * as v from './view.js?v=2.8.0';
+import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.8.0';
+import {beginPaperDrag,previewPaperDrag,finishPaperDrag,passivePaperSelection} from './paper-tool.js?v=2.8.0';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.8.0';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap,previewLongPressCopy,finishLongPressCopy,beginVertexDrag,previewVertexDrag,finishVertexDrag} from './tools.js?v=2.8.0';
 
 export const PEN_LOCK_MS=8000;
 export const COPY_HOLD_MS=400;
@@ -18,7 +19,7 @@ export function fingerAllowed(mode,penDown,lastPenAt,now){
 export function inputStatus(){
   const mode=state.inputMode,allow=fingerAllowed(mode,state.penDown,state.lastPenAt,performance.now());
   const text=mode==='touch'?'指・ペン両方':mode==='pen'?'ペン優先：指の作図OFF':allow?'自動：指・ペン両方':'自動：ペン優先に切り替え中';
-  $('inputStatus').textContent=text;
+  setText($('inputStatus'),text);
 }
 export function bindInput(){
   const svg=$('canvas'),touches=new Map();

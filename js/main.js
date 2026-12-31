@@ -1,15 +1,17 @@
-import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.7.10';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.7.10';
-import {state,history,enableAnalysis,clearAnalysis,changePaperSettings} from './state.js?v=2.7.10';
-import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.7.10';
-import * as v from './view.js?v=2.7.10';
-import * as t from './tools.js?v=2.7.10';
-import {setMultiCount} from './multi-tool.js?v=2.7.10';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.7.10';
-import * as s from './storage.js?v=2.7.10';
-import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.7.10';
-import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.7.10';
-import {bindInput,inputStatus} from './input.js?v=2.7.10';
+import {setText,captureStatic,setLanguage,getSourceText} from './i18n.js?v=2.8.0';
+import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.8.0';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.8.0';
+import {state,history,enableAnalysis,clearAnalysis,changePaperSettings} from './state.js?v=2.8.0';
+import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.8.0';
+import * as v from './view.js?v=2.8.0';
+import * as t from './tools.js?v=2.8.0';
+import {setMultiCount} from './multi-tool.js?v=2.8.0';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.8.0';
+import * as s from './storage.js?v=2.8.0';
+import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.8.0';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.8.0';
+import {bindInput,inputStatus} from './input.js?v=2.8.0';
+captureStatic();setText($('status'),'起動中…');
 function theorem(mode){if(enableAnalysis(mode)){v.render();status(v.analysisText(mode));}}
 const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{clearAnalysis();v.render();status('定理違反マークを解除しました');},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:()=>showExportDialog('svg'),png:()=>showExportDialog('png'),fold:()=>showExportDialog('fold'),cp:()=>showExportDialog('cp'),importCrease:()=>{$('exchangeFileInput').value='';$('exchangeFileInput').click();},backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{cancelInputGesture();const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
@@ -97,7 +99,7 @@ $('divisionDouble').onclick=()=>applyGridDivision(state.grid*2);
 for(const [id,key] of [['showGrid','showGrid'],['snap','snap'],['showMeasure','measure'],['showDimensions','dimensions'],['showExact','exact']])$(id).onchange=()=>{if(id==='showGrid'||longPressCopy(state.tool)||(isPaperTool(state.tool)&&id==='snap')||state.tool==='vertexMove'){state.rangeRevision++;cancelInputGesture();}state[key]=$(id).checked;v.clearPreview();v.drawGrid();v.renderPaperPlan();v.renderMeasurements();s.syncSnapControls();if(id==='showGrid'&&state.tool==='mirror')t.updateOperationOptions();s.autoSave();s.saveSettings();};
 if($('snapQuick'))$('snapQuick').onclick=()=>{state.rangeRevision++;cancelInputGesture();$('snap').checked=!$('snap').checked;$('snap').onchange();};
 for(const id of ['showVertices','snapVertices','snapGrid','snapLines','gridAlways','showSnapTarget','angleSnap'])if($(id))$(id).onchange=()=>{if(isPaperTool(state.tool)||longPressCopy(state.tool)||state.tool==='vertexMove'||id==='angleSnap'){state.rangeRevision++;cancelInputGesture();}state[id]=$(id).checked;v.clearPreview();v.renderVertices();s.syncSnapControls();s.saveSettings();};
-$('snapTolerance').oninput=()=>{if(longPressCopy(state.tool)||isPaperTool(state.tool)||state.tool==='vertexMove'){state.rangeRevision++;cancelInputGesture();}state.snapTolerance=Number($('snapTolerance').value);$('snapToleranceValue').textContent=state.snapTolerance+' px';v.clearPreview();};
+$('snapTolerance').oninput=()=>{if(longPressCopy(state.tool)||isPaperTool(state.tool)||state.tool==='vertexMove'){state.rangeRevision++;cancelInputGesture();}state.snapTolerance=Number($('snapTolerance').value);setText($('snapToleranceValue'),state.snapTolerance+' px');v.clearPreview();};
 $('snapTolerance').onchange=s.saveSettings;
 for(const id of ['snapPriority','angleStep'])if($(id))$(id).onchange=()=>{
  const value=id==='angleStep'?Number($(id).value):$(id).value;
@@ -145,6 +147,7 @@ if($('divisionWheel')&&$('divisionWheelTrack')){
 }
 bindFileDialogs();
 $('exchangeFileInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';await showImportFile(file,cancelInputGesture);};
+if($('languageSelect'))$('languageSelect').onchange=()=>{if(setLanguage($('languageSelect').value)){state.rangeRevision++;cancelInputGesture();v.renderProjectTitle();v.resizeCanvas();s.saveSettings();}};
 const resizeWorkspace=()=>{state.rangeRevision++;cancelInputGesture();v.resizeCanvas();};
 // Favorite buttons directly select a tool, while opening its owning list so
 // category lifetime rules remain exactly the same as standard navigation.
@@ -164,7 +167,7 @@ for(let i=0;i<4;i++){
  if(button)button.onclick=()=>activateFavorite(i);
  if(!select)continue;
  for(const tool of ['',...FAVORITE_TOOLS]){
-  const option=document.createElement('option');option.value=tool;option.textContent=tool?labels[tool]:'なし';select.appendChild(option);
+  const option=document.createElement('option');option.value=tool;setText(option,tool?labels[tool]:'なし');select.appendChild(option);
  }
  select.onchange=()=>{
   const next=setFavorite(state.favorites,i,select.value);if(next)state.favorites=next;
@@ -189,6 +192,6 @@ const resizePanels=bindPanels(resizeWorkspace,group=>{
  state.rangeRevision++;cancelInputGesture();
  t.switchToolGroup(group);
  v.renderPaperHandles();v.renderPaperChooser();
-});s.initializeStorage();v.drawGrid();v.fit();v.render();requestAnimationFrame(v.fit);if ($('status').textContent === '起動中…') status('始点を指定してください');
+});s.initializeStorage();v.drawGrid();v.fit();v.render();requestAnimationFrame(v.fit);if (getSourceText($('status')) === '起動中…') status('始点を指定してください');
 window.addEventListener('resize',resizePanels);window.addEventListener('pagehide',()=>{divisionWheel?.settle();cancelInputGesture();s.autoSave();});document.addEventListener('visibilitychange',()=>{if(document.hidden){divisionWheel?.settle();cancelInputGesture();s.autoSave();}});setInterval(s.autoSave,2000);
-document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea')||document.querySelector('dialog[open]'))return;if(e.key==='Escape'){cancelInputGesture();t.cancel();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();cancelInputGesture();actions[e.shiftKey?'redo':'undo']();}});
+document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select')||document.querySelector('dialog[open]'))return;if(e.key==='Escape'){cancelInputGesture();t.cancel();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();cancelInputGesture();actions[e.shiftKey?'redo':'undo']();}});

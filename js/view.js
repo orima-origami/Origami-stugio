@@ -1,15 +1,16 @@
-import {loupeLayout} from './workspace-ui.js?v=2.7.10';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.7.10';
-import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines} from './state.js?v=2.7.10';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.7.10';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.7.10';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.7.10';
-import {vertexData} from './snap.js?v=2.7.10';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.7.10';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.7.10';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.7.10';
-import {paperDimensions as measurePaper} from './paper-settings.js?v=2.7.10';
-import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.7.10';
+import {setText,setLiteralText,tr} from './i18n.js?v=2.8.0';
+import {loupeLayout} from './workspace-ui.js?v=2.8.0';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.8.0';
+import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines} from './state.js?v=2.8.0';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.8.0';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.8.0';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.8.0';
+import {vertexData} from './snap.js?v=2.8.0';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.8.0';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.8.0';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.8.0';
+import {paperDimensions as measurePaper} from './paper-settings.js?v=2.8.0';
+import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.8.0';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -85,7 +86,7 @@ export function renderMultiOptions(){
  $('alternateFolds').checked=state.alternateFolds;
  $('alternateFolds').disabled=!['M','V'].includes(state.attribute);
 }
-export function clearPreview(restorePersistent=true){hideLoupe();preview().replaceChildren();if($('placementStatus'))$('placementStatus').textContent='';state.snapTarget=null;$('snapStatus').textContent='';if(restorePersistent){renderConstructionPoints();renderMultiGuides();}}
+export function clearPreview(restorePersistent=true){hideLoupe();preview().replaceChildren();if($('placementStatus'))setText($('placementStatus'),'');state.snapTarget=null;setText($('snapStatus'),'');if(restorePersistent){renderConstructionPoints();renderMultiGuides();}}
 const snapLabels={endpoint:'端点',intersection:'交点','boundary-intersection':'用紙の辺との交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点','grid-step':'グリッド単位の移動',line:'線分上',guide:'作図ガイド上',angle:'角度吸着'};
 export function hideLoupe(){const lens=$('dragLoupe');if(lens)lens.hidden=true;}
 export function renderLoupe(p){
@@ -97,13 +98,13 @@ export function renderLoupe(p){
  lens.setAttribute('style','left:'+x+'px;top:'+y+'px;width:'+size+'px;height:'+size+'px');
  scene.setAttribute('viewBox',viewBox);
  const target=state.snap&&state.showSnapTarget?state.snapTarget:null;
- $('loupeLabel').textContent=state.loupeZoom+'×'+(target&&snapLabels[target.kind]?' · '+snapLabels[target.kind]:'');
+ setText($('loupeLabel'),state.loupeZoom+'×'+(target&&snapLabels[target.kind]?' · '+snapLabels[target.kind]:''));
  lens.hidden=false;
 }
 export function renderSnapTarget(){
   const target=state.snapTarget;
-  if(!state.snap||!target||target.kind==='free'){ $('snapStatus').textContent='';return; }
-  $('snapStatus').textContent=(snapLabels[target.kind]||'')+(Number.isFinite(target.angle)?' '+target.angle+'°':'');
+  if(!state.snap||!target||target.kind==='free'){ setText($('snapStatus'),'');return; }
+  setText($('snapStatus'),(snapLabels[target.kind]||'')+(Number.isFinite(target.angle)?' '+target.angle+'°':''));
   if(!state.showSnapTarget)return;
   const p=target.p,r=8/state.zoom,grid=['grid','grid-line','grid-step'].includes(target.kind),guide=['guide','angle'].includes(target.kind);
   const color=grid?'#2563eb':guide?'#a855f7':'#008ba5';
@@ -157,7 +158,7 @@ export function renderPaper(){
  // Preserve coordinates and zoom through edge/vertex edits. The percent
  // indicator is always relative to fitting the CURRENT sheet bounds.
  const r=$('canvas').getBoundingClientRect(),b=contentBounds(state.lines);
- if(r.width&&r.height){state.baseZoom=Math.min(r.width/(b.x1-b.x0),r.height/(b.y1-b.y0))*.9;$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';}
+ if(r.width&&r.height){state.baseZoom=Math.min(r.width/(b.x1-b.x0),r.height/(b.y1-b.y0))*.9;setText($('zoomLabel'),Math.round(state.zoom/state.baseZoom*100)+'%');}
 }
 function drawGridPath(domains,parent,attrs={}){
  let d='';
@@ -196,9 +197,9 @@ export function renderPaperChooser(){
  const select=$('paperChooser');if(!select)return;
  if(select.children.length!==state.papers.length){
   select.replaceChildren();
-  state.papers.forEach((_,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent='用紙 '+(i+1)+' / '+state.papers.length;select.appendChild(option);});
+  state.papers.forEach((_,i)=>{const option=document.createElement('option');option.value=String(i);setText(option,'用紙 '+(i+1)+' / '+state.papers.length);select.appendChild(option);});
  }
- state.papers.forEach((_,i)=>{const f=state.paperSettings[i];select.children[i].textContent='用紙 '+(i+1)+' / '+state.papers.length+(!f.visible?'（非表示）':f.locked?'（ロック）':'');});
+ state.papers.forEach((_,i)=>{const f=state.paperSettings[i];setText(select.children[i],'用紙 '+(i+1)+' / '+state.papers.length+(!f.visible?'（非表示）':f.locked?'（ロック）':''));});
  select.value=String(state.activePaperIndex);
  if($('paperVisible'))$('paperVisible').checked=state.paperSettings[state.activePaperIndex].visible;
  if($('paperLocked'))$('paperLocked').checked=state.paperSettings[state.activePaperIndex].locked;
@@ -214,7 +215,7 @@ export function renderPaperOptions(force=false){
   const set=state.paperGrids[state.activePaperIndex];
   $('unifyPaperGrid').hidden=state.gridMode!=='paper'||(set.length===1&&!set[0].mask);
  }
- if($('paperPieceCount'))$('paperPieceCount').textContent='用紙 '+(state.activePaperIndex+1)+' / '+state.papers.length+' 枚';
+ if($('paperPieceCount'))setText($('paperPieceCount'),'用紙 '+(state.activePaperIndex+1)+' / '+state.papers.length+' 枚');
  if($('paperShapeOptions'))$('paperShapeOptions').hidden=!['paperEdge','paperVertex'].includes(state.tool);
  if($('preservePaperShape'))$('preservePaperShape').checked=state.preservePaperShape;
  if($('paperPlacementOptions'))$('paperPlacementOptions').hidden=!['paperMove','paperCopy'].includes(state.tool);
@@ -228,20 +229,20 @@ export function renderPaperOptions(force=false){
   $('paperScaleEdgeInfo').hidden=!edges;
   const target=state.pending?.scaleTarget,source=state.pending?.scaleSource,a=pieceEdge(state.papers,target),c=pieceEdge(state.papers,source);
   const factor=matchingFactor(state.papers,target,source),length=l=>format(dist(l.a,l.b)*k,6)+' grid';
-  $('paperScaleEdgeInfo').textContent=a?(c?'基準辺 '+length(a)+' ／ 変換前 '+length(c)+' ／ 倍率 '+format(factor*100,6)+'%':'基準辺 '+length(a)+'。拡大縮小する別の用紙の辺をタップ。'):'長さの基準にする用紙の辺をタップ。';
+  setText($('paperScaleEdgeInfo'),a?(c?'基準辺 '+length(a)+' ／ 変換前 '+length(c)+' ／ 倍率 '+format(factor*100,6)+'%':'基準辺 '+length(a)+'。拡大縮小する別の用紙の辺をタップ。'):'長さの基準にする用紙の辺をタップ。');
   const custom=$('paperPivotMode')?.value==='point',pivot=state.pending?.paperPivot;
   if($('paperPickPivot')){$('paperPickPivot').hidden=!custom;$('paperPickPivot').disabled=edges&&!c;}
-  if($('paperPivotInfo'))$('paperPivotInfo').textContent=custom?(pivot?'基準点：('+format(pivot.x*k,4)+', '+format((SIZE-pivot.y)*k,4)+') grid':'基準点をタップしてください'):'用紙の中心を固定します。';
+  if($('paperPivotInfo'))setText($('paperPivotInfo'),custom?(pivot?'基準点：('+format(pivot.x*k,4)+', '+format((SIZE-pivot.y)*k,4)+') grid':'基準点をタップしてください'):'用紙の中心を固定します。');
   const targetIndex=edges?source?.piece:state.activePaperIndex;
   $('paperTransformApply').disabled=(edges&&!c)||custom&&!pivot||!paperEditable(targetIndex);$('paperTransformPreview').disabled=(edges&&!c)||!paperEditable(targetIndex);
  }
  if($('resetPaper'))$('resetPaper').hidden=['paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin'].includes(state.tool);
  const info=measurePaper(state.paper,k);
- $('paperDimensions').textContent='外接寸法：'+format(info.width,4)+' × '+format(info.height,4)+' grid ／ 頂点 '+state.paper.length;
- if($('paperArea'))$('paperArea').textContent='面積：'+format(info.area,4)+' grid² ／ 周長：'+format(info.perimeter,4)+' grid（共通分割数基準）';
- if($('paperEdgeLengths')){$('paperEdgeLengths').replaceChildren();info.edges.forEach((length,i)=>{const row=document.createElement('div');row.textContent='辺 '+(i+1)+'：'+format(length,6)+' grid';row.className='paperEdgeLength';$('paperEdgeLengths').appendChild(row);});}
+ setText($('paperDimensions'),'外接寸法：'+format(info.width,4)+' × '+format(info.height,4)+' grid ／ 頂点 '+state.paper.length);
+ if($('paperArea'))setText($('paperArea'),'面積：'+format(info.area,4)+' grid² ／ 周長：'+format(info.perimeter,4)+' grid（共通分割数基準）');
+ if($('paperEdgeLengths')){$('paperEdgeLengths').replaceChildren();info.edges.forEach((length,i)=>{const row=document.createElement('div');setText(row,'辺 '+(i+1)+'：'+format(length,6)+' grid');row.className='paperEdgeLength';$('paperEdgeLengths').appendChild(row);});}
  const frames=state.paperGrids[state.activePaperIndex],divs=[...new Set(frames.map(f=>f.division??null))],blocked=!paperEditable(state.activePaperIndex)||state.gridMode!=='paper'||!frames.length;
- if($('paperDivisionInfo'))$('paperDivisionInfo').textContent=state.gridMode==='fixed'?'固定基準では共通分割数を使用します。':!frames.length?'格子領域なし。グリッドを統一してから設定してください。':divs.length>1?'複数の分割数が混在（領域ごとに維持）':divs[0]===null?'共通分割数 '+state.grid+' を使用中':'個別分割数 '+divs[0]+' を使用中';
+ if($('paperDivisionInfo'))setText($('paperDivisionInfo'),state.gridMode==='fixed'?'固定基準では共通分割数を使用します。':!frames.length?'格子領域なし。グリッドを統一してから設定してください。':divs.length>1?'複数の分割数が混在（領域ごとに維持）':divs[0]===null?'共通分割数 '+state.grid+' を使用中':'個別分割数 '+divs[0]+' を使用中');
  if($('paperDivision')){
   $('paperDivision').disabled=blocked;$('paperDivisionApply').disabled=blocked;$('paperDivisionInherit').disabled=blocked;
   if(force||optionsPaper!==state.paper||optionsGrid!==state.grid||optionsTool!==state.tool||document.activeElement!==$('paperDivision'))$('paperDivision').value=String(divs.length===1&&divs[0]!==null?divs[0]:state.grid);
@@ -257,7 +258,7 @@ export function renderPaperOptions(force=false){
 export function renderPaperPlan(){
  const group=$('paperPlanPreview'),info=$('paperTransformResult');
  if(!group)return;
- group.replaceChildren();if(info)info.textContent='';
+ group.replaceChildren();if(info)setText(info,'');
  const plan=state.pending?.transformPlan;
  if(!plan||!['paperScale','paperRotate'].includes(state.tool))return;
  const r=paperEditable(plan.index)?transformPiece(state.papers,state.lines,plan.index,{...plan,autoSplit:state.autoSplit,grids:state.paperGrids}):{ok:false,reason:'locked'};
@@ -267,7 +268,7 @@ export function renderPaperPlan(){
   if(allowed){previewPaperGrid(r.moved,r.grids[r.index],group);for(const l of r.placed||[])svgLine(l,group,colors[l.type],2.4,'5 3');}
  }
  if(plan.pivot){el('circle',{cx:plan.pivot.x,cy:plan.pivot.y,r:7/state.zoom,fill:'#fff',stroke:'#7c3aed','stroke-width':2,'vector-effect':'non-scaling-stroke','data-paper-pivot':'true'},group);}
- if(info)info.textContent=allowed?'配置可能：適用で確定します。':r.reason==='noop'?'変更はありません。':'配置不可：寸法・重複・座標範囲を確認してください。';
+ if(info)setText(info,allowed?'配置可能：適用で確定します。':r.reason==='noop'?'変更はありません。':'配置不可：寸法・重複・座標範囲を確認してください。');
 }
 export function renderPaperHandles(){
  renderPaperPlan();
@@ -320,8 +321,8 @@ export function renderSelection(){const g=$('selection');g.replaceChildren();con
    el('path',{d:parts.join(' '),fill:'#16b866',stroke:'#fff','stroke-width':1,'vector-effect':'non-scaling-stroke'},g);
   }
  }
- $('selectedCount').textContent=state.selected.size+'本';if($('quickSelectionCount')){$('quickSelectionCount').textContent='選択 '+state.selected.size+'本';$('quickSelectionCount').hidden=!state.selected.size;}for(const b of document.querySelectorAll('[data-needs-selection]'))b.disabled=state.selected.size<(Number(b.dataset.minSelection)||1);}
-export function renderMeasurements(){const g=$('measureLayer');g.replaceChildren();const info=$('measureInfo');info.replaceChildren();info.hidden=!state.measure;if(!state.measure)return;const rows=measureRows();if(!rows.length)info.textContent='線分を選択してください';for(const [name,value,kind=''] of rows){const row=document.createElement('div');row.className='measureRow';const title=document.createElement('div');title.className='measureLabel';title.textContent=name;const v=document.createElement('div');v.className='measureValue '+kind;v.textContent=typeof value==='number'?format(value)+' grid':value;row.append(title,v);if(typeof value==='number'&&state.exact){const s=exact(value);if(s&&s!==format(value)){const e=document.createElement('div');e.className='measureExact';e.textContent='近似式：'+s;row.append(e);}}info.append(row);}renderDimensions();}
+ setText($('selectedCount'),state.selected.size+'本');if($('quickSelectionCount')){setText($('quickSelectionCount'),'選択 '+state.selected.size+'本');$('quickSelectionCount').hidden=!state.selected.size;}for(const b of document.querySelectorAll('[data-needs-selection]'))b.disabled=state.selected.size<(Number(b.dataset.minSelection)||1);}
+export function renderMeasurements(){const g=$('measureLayer');g.replaceChildren();const info=$('measureInfo');setLiteralText(info,'');info.replaceChildren();info.hidden=!state.measure;if(!state.measure)return;const rows=measureRows();if(!rows.length)setText(info,'線分を選択してください');for(const [name,value,kind=''] of rows){const row=document.createElement('div');row.className='measureRow';const title=document.createElement('div');title.className='measureLabel';setText(title,name);const v=document.createElement('div');v.className='measureValue '+kind;setText(v,typeof value==='number'?format(value)+' grid':value);row.append(title,v);if(typeof value==='number'&&state.exact){const s=exact(value);if(s&&s!==format(value)){const e=document.createElement('div');e.className='measureExact';setText(e,'近似式：'+s);row.append(e);}}info.append(row);}renderDimensions();}
 function renderDimensions(){const g=$('measureLayer');g.replaceChildren();const c={X:'#c78415',Y:'#2563eb',L:'#168b55'};for(const d of dimensionData()){if(d.a&&d.b)svgLine(d,g,c[d.kind],1.4,'5 3');if(d.text)label(d.pos,d.text,c[d.kind],g);}}
 export function analysisText(mode){
  const r=state.analysisReports[mode];if(!r)return '';
@@ -339,7 +340,7 @@ function drawMarks(){
   for(const p of state.marks.filter(visiblePoint))el('circle',{cx:p.x,cy:p.y,r:(both&&p.mode==='K'?12:8)/state.zoom,stroke:p.color||'#ff6600','stroke-width':2.5,fill:'none','vector-effect':'non-scaling-stroke','data-theorem':p.mode},g);
  }
  const result=$('result'),summary=state.analysisModes.map(analysisText).join('\n');
- if(result.textContent!==summary)result.textContent=summary;
+ setText(result,summary);
  for(const [mode,action] of [['M','maekawa'],['K','kawasaki']]){
   const b=document.querySelector('[data-action="'+action+'"]');
   if(b){const active=state.analysisModes.includes(mode);b.setAttribute('aria-pressed',String(active));b.classList.toggle('active',active);}
@@ -352,7 +353,7 @@ export function renderRangeOptions(){
  options.hidden=!selecting;
  const modes=$('selectionModeOptions'),chain=$('chainOptions'),types=$('typeSelectionOptions');
  if(modes)modes.hidden=!selecting;
- if($('rangeModeLabel'))$('rangeModeLabel').textContent=['multi','move'].includes(state.tool)?'範囲の選択方法':'選択方法';
+ if($('rangeModeLabel'))setText($('rangeModeLabel'),['multi','move'].includes(state.tool)?'範囲の選択方法':'選択方法');
  if($('moveRangeOnlyOption'))$('moveRangeOnlyOption').hidden=state.tool!=='move'||$('translationMethod')?.value!=='drag';
  if($('moveRangeOnly'))$('moveRangeOnly').checked=state.moveRangeOnly;
  if(chain)chain.hidden=state.tool!=='chain'&&!(selecting&&state.rangeExpand);
@@ -397,7 +398,8 @@ export function renderTransformOptions(){
  if($('rotatePaperCenter'))$('rotatePaperCenter').disabled=!state.selected.size;
 }
 let lastUITool=null;
-export function renderUI(){renderFavoriteButtons();if(lastUITool!==state.tool){$('settings').scrollTop=0;lastUITool=state.tool;}for(const b of document.querySelectorAll('[data-tool="range"]'))b.hidden=true;renderMultiGuides();renderMultiOptions();renderRangeOptions();renderTransformOptions();renderPaperOptions();renderPaperHandles();for(const b of document.querySelectorAll('[data-tool]')){const active=b.dataset.tool===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-action]'))if(EDIT_TOOLS.includes(b.dataset.action)){const active=b.dataset.action===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-attribute]')){const active=b.dataset.attribute===state.attribute;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}$('activeTool').textContent=labels[state.tool]||state.tool;if($('currentToolStatus'))$('currentToolStatus').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';if(!$('transformOptions'))$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
+export function renderProjectTitle(){const name=state.projectId===null&&state.projectName==='無題'?tr(state.projectName):state.projectName;setLiteralText($('projectName'),name);document.title=name+' – Origami Studio';}
+export function renderUI(){renderFavoriteButtons();if(lastUITool!==state.tool){$('settings').scrollTop=0;lastUITool=state.tool;}for(const b of document.querySelectorAll('[data-tool="range"]'))b.hidden=true;renderMultiGuides();renderMultiOptions();renderRangeOptions();renderTransformOptions();renderPaperOptions();renderPaperHandles();for(const b of document.querySelectorAll('[data-tool]')){const active=b.dataset.tool===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-action]'))if(EDIT_TOOLS.includes(b.dataset.action)){const active=b.dataset.action===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-attribute]')){const active=b.dataset.attribute===state.attribute;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}setText($('activeTool'),labels[state.tool]||state.tool);if($('currentToolStatus'))setText($('currentToolStatus'),labels[state.tool]||state.tool);$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';if(!$('transformOptions'))$('rotateOptions').hidden=state.tool!=='rotate';setText($('lineCount'),state.lines.length+'本');renderProjectTitle();for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
 // Keep small patterns unchanged. Batch consecutive creases of the same
 // attribute for larger ones, preserving overdraw order between attributes.
 export function renderCreasePaths(lines,parent){
@@ -419,7 +421,7 @@ function renderCreases(){
  group.replaceChildren();renderCreasePaths(visibleLines(),group);
 }
 export function render(){renderPaper();renderCreases();renderVertices();renderSelection();renderMeasurements();drawMarks();renderConstructionPoints();renderMultiGuides();renderUI();}
-export function transform(positionOnly=false){hideLoupe();$('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';if(positionOnly)return;renderVertices();renderSelection();renderDimensions();drawMarks();renderConstructionPoints();renderMultiGuides();renderPaperHandles();}
+export function transform(positionOnly=false){hideLoupe();$('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');setText($('zoomLabel'),Math.round(state.zoom/state.baseZoom*100)+'%');if(positionOnly)return;renderVertices();renderSelection();renderDimensions();drawMarks();renderConstructionPoints();renderMultiGuides();renderPaperHandles();}
 export function local(e){const r=$('canvas').getBoundingClientRect();return pt(e.clientX-r.left,e.clientY-r.top);}
 export const paperPoint=p=>pt((p.x-state.offset.x)/state.zoom,(p.y-state.offset.y)/state.zoom);
 let lastViewport=null;
@@ -446,7 +448,7 @@ export function renderFavoriteButtons(){
  state.favorites.forEach((tool,i)=>{
   const b=$('favoriteButton'+i);if(!b)return;
   b.hidden=!tool;
-  b.textContent=tool?labels[tool]||tool:'';
+  setText(b,tool?labels[tool]||tool:'');
   const active=!!tool&&state.tool===tool;
   b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
  });

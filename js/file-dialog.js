@@ -1,12 +1,13 @@
+import {setText,setLiteralText,getSourceText,localizedAlert} from './i18n.js?v=2.8.0';
 // Preview/confirmation dialogs. No live geometry mutation before confirmation.
-import {$,status} from './ui.js?v=2.7.10';
-import {prepareCreaseImport,commitCreaseImport,projectData,download,exportName} from './storage.js?v=2.7.10';
-import {makeCP,makeFOLD,validateCPBoundary,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.10';
-import {exportTarget,imagePlan,imageSVG,pngBlob} from './image-export.js?v=2.7.10';
-import {SIZE,contentBounds} from './geometry.js?v=2.7.10';
+import {$,status} from './ui.js?v=2.8.0';
+import {prepareCreaseImport,commitCreaseImport,projectData,download,exportName} from './storage.js?v=2.8.0';
+import {makeCP,makeFOLD,validateCPBoundary,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.8.0';
+import {exportTarget,imagePlan,imageSVG,pngBlob} from './image-export.js?v=2.8.0';
+import {SIZE,contentBounds} from './geometry.js?v=2.8.0';
 
 let importSession=null,importReadId=0,exportSession=null,exportBusy=false;
-const message=(id,text='')=>{$(id).textContent=text;};
+const message=(id,text='')=>{setText($(id),text);};
 const clearPreview=id=>{$(id).replaceChildren();};
 const counts=lines=>['M','V','U'].map(t=>lines.reduce((n,l)=>n+(l.type===t),0));
 const countText=(papers,lines)=>{
@@ -54,11 +55,11 @@ export async function showImportFile(file,beforeRestore=()=>{}){
   importSession={source,filename,beforeRestore,prepared:null};
   $('importName').value=filename.replace(/\.(cp|fold|json)$/i,'').trim().slice(0,100)||'展開図';
   $('importScaleMode').value='fit';$('importSize').value='100';
-  message('importFilename',filename);
+  setLiteralText($('importFilename'),filename);
   updateImport();
   if(!$('importDialog').open)$('importDialog').showModal();
   return true;
- }catch(e){if(readId===importReadId){status('読み込み失敗：'+e.message);alert('読み込み失敗：'+e.message);}return false;}
+ }catch(e){if(readId===importReadId){status('読み込み失敗：'+e.message);localizedAlert('読み込み失敗：'+e.message);}return false;}
 }
 function applyImport(){
  if(!importSession?.prepared)return false;
@@ -67,7 +68,7 @@ function applyImport(){
  const prepared=importSession.prepared;
  prepared.draft={...prepared.draft,name:$('importName').value.trim()||prepared.draft.name};
  if(!commitCreaseImport(prepared,importSession.beforeRestore)){
-  message('importWarnings',$('status').textContent);return false;
+  message('importWarnings',getSourceText($('status')));return false;
  }
  $('importDialog').close();clearImport();return true;
 }

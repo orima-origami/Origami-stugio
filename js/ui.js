@@ -1,3 +1,4 @@
+import {setText} from './i18n.js?v=2.8.0';
 // UI text is centralized here where possible, for later translation.
 export const $=id=>document.getElementById(id);
 export const paperListOpen=()=>$('tools')?.hidden!==true&&document.querySelector('[data-panel="paper"]')?.hidden===false;
@@ -16,7 +17,7 @@ export const creaseTypeLabels={M:'山折り',V:'谷折り',U:'補助線'};
 export const rangeHitLabels={contain:'完全包含',cross:'交差'};
 export const rangeModeLabels={replace:'置換',add:'追加',subtract:'除外'};
 export const rangeHint=(hit,mode)=>rangeHitLabels[hit]+'・'+rangeModeLabels[mode]+'：範囲をドラッグ';
-export function status(s){$('status').textContent=s;$('toolHint').textContent=s;}
+export function status(s){setText($('status'),s);setText($('toolHint'),s);}
 // A category change delegates tool lifetime to the category controller.
 // Hiding the overall sidebar is only a layout choice.
 export function setOpenGroup(group){
@@ -45,7 +46,7 @@ export function bindPanels(onResize,onGroupChange=()=>{}){
   }
   if(focus){
    const hidden=tools.hidden&&settings.hidden;
-   focus.textContent=hidden?'パネル表示':'集中表示';
+   setText(focus,hidden?'パネル表示':'集中表示');
    focus.setAttribute('aria-pressed',String(hidden));
    focus.classList.toggle('active',hidden);
   }

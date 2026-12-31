@@ -1,24 +1,25 @@
-import {lineIndex} from './spatial-index.js?v=2.7.10';
-import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines,visibleBoundary} from './state.js?v=2.7.10';
-import * as g from './geometry.js?v=2.7.10';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.7.10';
-import {isMultiTool} from './multidivision.js?v=2.7.10';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.7.10';
-import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.7.10';
-import * as v from './view.js?v=2.7.10';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.7.10';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.7.10';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.7.10';
-import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.7.10';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.7.10';
+import {setText,localizedConfirm} from './i18n.js?v=2.8.0';
+import {lineIndex} from './spatial-index.js?v=2.8.0';
+import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines,visibleBoundary} from './state.js?v=2.8.0';
+import * as g from './geometry.js?v=2.8.0';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.8.0';
+import {isMultiTool} from './multidivision.js?v=2.8.0';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.8.0';
+import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.8.0';
+import * as v from './view.js?v=2.8.0';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.8.0';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.8.0';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.8.0';
+import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.8.0';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.8.0';
 const workArea=()=>g.workPaper(state.allowOutside);
 const inside=p=>g.inside(p,workArea());
 const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
 const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.7.10';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.7.10';
-import {nearestDomainAxis} from './paper-grid.js?v=2.7.10';
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.8.0';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.8.0';
+import {nearestDomainAxis} from './paper-grid.js?v=2.8.0';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -224,7 +225,7 @@ function drawPlacement(s,spec){
   byColor.set(color,(byColor.get(color)||'')+'M'+l.a.x+' '+l.a.y+'L'+l.b.x+' '+l.b.y+' ');
  }
  for(const [color,d] of byColor)v.el('path',{d,fill:'none',stroke:color,'stroke-width':2.6,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke','stroke-linecap':'round'},v.preview());
- if($('placementStatus'))$('placementStatus').textContent=plan.ok?(plan.unchanged?'重複のみ：変更なし':plan.placedCount+'本を配置可能'+placementNotes(plan)):editError[plan.reason];
+ if($('placementStatus'))setText($('placementStatus'),plan.ok?(plan.unchanged?'重複のみ：変更なし':plan.placedCount+'本を配置可能'+placementNotes(plan)):editError[plan.reason]);
 }
 function placementNotes(plan){
  return (plan.trimmedCount?'（重複部分を整理）':'')+(plan.overwrittenCount?'（既存線を上書き）':'');
@@ -427,14 +428,14 @@ export function previewLongPressCopy(raw){
  if(!longPressCopy(state.tool)||!s?.source)return null;
  v.clearPreview();
  if(!inside(raw)){
-  if($('placementStatus'))$('placementStatus').textContent=editError.outside;
+  if($('placementStatus'))setText($('placementStatus'),editError.outside);
   return null;
  }
  let spec;
  if(state.tool==='mirror'){
   const axis=mirrorAxis(raw);
   if(!axis){
-   if($('placementStatus'))$('placementStatus').textContent='対称軸を指定してください';
+   if($('placementStatus'))setText($('placementStatus'),'対称軸を指定してください');
    return null;
   }
   spec=getSpec(s,null,copy(axis));v.highlight(axis);
@@ -698,7 +699,7 @@ export function edit(action){
   finish(next,[],'全交点分割：'+next.length+'本');return;
  }
  if(action==='clear'){
-  if(state.lines.length&&confirm('すべての折り線を削除しますか？'))finish([],[],'全消去しました');return;
+  if(state.lines.length&&localizedConfirm('すべての折り線を削除しますか？'))finish([],[],'全消去しました');return;
  }
  if(!state.selected.size)return;
  if(action==='deleteSelected'){
