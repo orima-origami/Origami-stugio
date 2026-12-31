@@ -1,16 +1,17 @@
-import {setText,setLiteralText,tr} from './i18n.js?v=2.8.1';
-import {loupeLayout} from './workspace-ui.js?v=2.8.1';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.8.1';
-import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines} from './state.js?v=2.8.1';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.8.1';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.8.1';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.8.1';
-import {vertexData} from './snap.js?v=2.8.1';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.8.1';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.8.1';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.8.1';
-import {paperDimensions as measurePaper} from './paper-settings.js?v=2.8.1';
-import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.8.1';
+import {analysisIssues,analysisRows} from './analysis.js?v=2.9.0';
+import {setText,setLiteralText,tr} from './i18n.js?v=2.9.0';
+import {loupeLayout} from './workspace-ui.js?v=2.9.0';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.0';
+import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines} from './state.js?v=2.9.0';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.9.0';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.9.0';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.9.0';
+import {vertexData} from './snap.js?v=2.9.0';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.9.0';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.9.0';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.9.0';
+import {paperDimensions as measurePaper} from './paper-settings.js?v=2.9.0';
+import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.0';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -330,20 +331,97 @@ export function analysisText(mode){
  return name+'：'+r.checked.length+'頂点、違反 '+r.bad.length+'箇所。'+
   (r.conflict?'山谷の異なる折り線が重複しています。':r.checked.length&&!r.bad.length?'局所条件を満たしています。':!r.checked.length?'判定対象の内部頂点はありません。':'');
 }
-let markRenderCache=null;
+let markRenderCache=null,issueReport=null,issueList=[],issueVertexCount=0,issueIndex=0,focusedIssue=null,detailCache=null,focusRenderCache=null;
+function diagnosticRows(target,rows){
+ if(!target)return;
+ target.replaceChildren();
+ for(const [name,value] of rows){
+  const row=document.createElement('div');row.className='analysisRow';
+  const label=document.createElement('div');label.className='analysisName';setText(label,name);
+  const data=document.createElement('div');data.className='analysisValue';setText(data,value);
+  row.append(label,data);target.append(row);
+ }
+}
+export function renderAnalysisDetails(){
+ const panel=$('analysisPanel');if(!panel)return;
+ const reports=state.analysisReports,modes=state.analysisModes,active=modes.length>0;
+ panel.hidden=!active;
+ if(issueReport!==reports){
+  const last=issueList[issueIndex]?.key;
+  issueReport=reports;issueList=analysisIssues(reports,modes);issueVertexCount=issueList.filter(d=>d.kind==='vertex').length;
+  const same=issueList.findIndex(d=>d.key===last);
+  issueIndex=same>=0?same:Math.min(issueIndex,Math.max(0,issueList.length-1));
+  if(!issueList.some(d=>d.key===focusedIssue))focusedIssue=null;
+  if(!active){issueIndex=0;focusedIssue=null;}
+ }
+ const issue=issueList[issueIndex];
+ if(detailCache?.reports===reports&&detailCache.index===issueIndex&&detailCache.grid===state.grid&&detailCache.panel===panel)return;
+ detailCache={reports,index:issueIndex,grid:state.grid,panel};
+ const report=reports[modes[0]];
+ diagnosticRows($('analysisCounts'),active?[
+  ['違反頂点数',String(issueVertexCount)],
+  ['山谷の重複部分数',String(report.conflicts.length)],
+  ...(modes.includes('M')?[['前川定理の判定保留数',String(reports.M.undetermined.length)]]:[])
+ ]:[]);
+ $('analysisNavigation').hidden=!issue;
+ $('analysisPrevious').disabled=issueIndex<=0;
+ $('analysisNext').disabled=issueIndex>=issueList.length-1;
+ setText($('analysisPosition'),issue?(issueIndex+1)+' / '+issueList.length:'');
+ if(issue)diagnosticRows($('analysisDetail'),[[ '問題の種類',issue.kind==='overlap'?'山谷の重複':'定理違反'],...analysisRows(issue,modes,state.grid)]);
+ else diagnosticRows($('analysisDetail'),[]);
+}
+function renderAnalysisFocus(){
+ const layer=$('analysisFocus');if(!layer)return;
+ const issue=focusedIssue?issueList.find(d=>d.key===focusedIssue):null;
+ if(focusRenderCache?.layer===layer&&focusRenderCache.issue===issue&&focusRenderCache.zoom===state.zoom)return;
+ focusRenderCache={layer,issue,zoom:state.zoom};layer.replaceChildren();
+ if(!issue)return;
+ const {point:p}=issue,r=17/state.zoom;
+ el('circle',{cx:p.x,cy:p.y,r,stroke:'#0891b2','stroke-width':2.5,'stroke-dasharray':'4 3',fill:'none','vector-effect':'non-scaling-stroke'},layer);
+}
+export function locateAnalysisIssue(){
+ refreshAnalysis();renderAnalysisDetails();
+ const issue=issueList[issueIndex],r=$('canvas').getBoundingClientRect();
+ if(!issue||!r.width||!r.height)return false;
+ focusedIssue=issue.key;
+ state.offset=pt(r.width/2-issue.point.x*state.zoom,r.height/2-issue.point.y*state.zoom);
+ transform();return true;
+}
+export function stepAnalysisIssue(step){
+ refreshAnalysis();renderAnalysisDetails();
+ const next=issueIndex+step;if(next<0||next>=issueList.length)return false;
+ issueIndex=next;renderAnalysisDetails();return locateAnalysisIssue();
+}
 function drawMarks(){
  refreshAnalysis();
- const g=$('markers'),both=state.analysisModes.length===2;
- if(!(markRenderCache?.group===g&&markRenderCache.marks===state.marks&&markRenderCache.zoom===state.zoom&&markRenderCache.both===both&&markRenderCache.papers===state.papers&&markRenderCache.settings===state.paperSettings)){
-  markRenderCache={group:g,marks:state.marks,zoom:state.zoom,both,papers:state.papers,settings:state.paperSettings};
+ const g=$('markers'),both=state.analysisModes.length===2,report=state.analysisReports[state.analysisModes[0]];
+ if(!(markRenderCache?.group===g&&markRenderCache.report===report&&markRenderCache.marks===state.marks&&markRenderCache.zoom===state.zoom&&markRenderCache.both===both&&markRenderCache.papers===state.papers&&markRenderCache.settings===state.paperSettings)){
+  markRenderCache={group:g,report,marks:state.marks,zoom:state.zoom,both,papers:state.papers,settings:state.paperSettings};
   g.replaceChildren();
-  for(const p of state.marks.filter(visiblePoint))el('circle',{cx:p.x,cy:p.y,r:(both&&p.mode==='K'?12:8)/state.zoom,stroke:p.color||'#ff6600','stroke-width':2.5,fill:'none','vector-effect':'non-scaling-stroke','data-theorem':p.mode},g);
+  // Keep individual circles for small patterns; batch dense patterns into
+  // short paths to reduce DOM size without dropping any violation.
+  const marks=state.marks.filter(visiblePoint);
+  for(const mode of state.analysisModes){
+   const list=marks.filter(p=>p.mode===mode),r=(both&&mode==='K'?12:8)/state.zoom;
+   const style={stroke:mode==='M'?'#ff6600':'#9c36e0','stroke-width':2.5,fill:'none','vector-effect':'non-scaling-stroke','data-theorem':mode};
+   if(list.length<=128)for(const p of list)el('circle',{cx:p.x,cy:p.y,r,...style},g);
+   else for(let i=0;i<list.length;i+=64){
+    const d=list.slice(i,i+64).map(p=>'M'+(p.x-r)+' '+p.y+'a'+r+' '+r+' 0 1 0 '+2*r+' 0a'+r+' '+r+' 0 1 0 '+(-2*r)+' 0').join(' ');
+    el('path',{d,...style},g);
+   }
+  }
+  const overlaps=$('analysisConflict');if(overlaps){
+   overlaps.replaceChildren();
+   const lines=report?.conflicts??[];
+   if(lines.length<=128)for(const d of lines)svgLine(d,overlaps,'#d97706',4,'5 3');
+   else for(let i=0;i<lines.length;i+=64)el('path',{d:lines.slice(i,i+64).map(l=>'M'+l.a.x+' '+l.a.y+'L'+l.b.x+' '+l.b.y).join(' '),stroke:'#d97706','stroke-width':4,'stroke-dasharray':'5 3',fill:'none','vector-effect':'non-scaling-stroke'},overlaps);
+  }
  }
  const result=$('result'),summary=state.analysisModes.map(analysisText).join('\n');
- setText(result,summary);
- for(const [mode,action] of [['M','maekawa'],['K','kawasaki']]){
+ setText(result,summary);renderAnalysisDetails();renderAnalysisFocus();
+ for(const [mode,action] of [['M','maekawa'],['K','kawasaki'],['both','analyzeBoth']]){
   const b=document.querySelector('[data-action="'+action+'"]');
-  if(b){const active=state.analysisModes.includes(mode);b.setAttribute('aria-pressed',String(active));b.classList.toggle('active',active);}
+  if(b){const active=mode==='both'?both:state.analysisModes.includes(mode);b.setAttribute('aria-pressed',String(active));b.classList.toggle('active',active);}
  }
 }
 export function renderRangeOptions(){

@@ -1,4 +1,4 @@
-import {buildSpatialIndex,pointBuckets} from './spatial-index.js?v=2.8.1';
+import {buildSpatialIndex,pointBuckets} from './spatial-index.js?v=2.9.0';
 // Coordinates use a fixed 600×600 reference grid, y downward.
 // The sheet is an independent convex polygon.
 export const SIZE=600, EPS=1e-4;
@@ -234,32 +234,52 @@ export function graph(source,{aux=false,border=false,paper=activePapers}={}){
  }
  return {points,edges};
 }
-// Evaluate selected local conditions using a single graph per sheet.
-// Auxiliary lines and boundary vertices retain the previous semantics.
-export function checkTheorems(source,modes=['M','K'],paper=activePapers){
- const results=Object.fromEntries(modes.map(mode=>[mode,{bad:[],checked:[],conflict:false}]));
- if(!modes.length)return results;
- for(const sheet of asPapers(paper)){
-  const g=graph(source,{paper:sheet}),adj=g.points.map(()=>[]);
-  for(const e of g.edges){adj[e.a].push(e);adj[e.b].push(e);}
-  const conflict=g.edges.some(e=>e.conflict);
-  for(const mode of modes)results[mode].conflict||=conflict;
+// Read-only local flat-foldability analysis. The graph resolves crossings and
+// collinear overlaps without modifying source creases or the undo history.
+// Angular tolerance is the historical 1e-4 rad (approximately 0.00573°).
+export const KAWASAKI_TOLERANCE=1e-4;
+export function checkTheorems(source,modes=['M','K'],paper=activePapers,{sheetIndices}={}){
+ const details=[],conflicts=[];
+ const results=Object.fromEntries(modes.map(mode=>[mode,{bad:[],checked:[],undetermined:[],conflict:false,details,conflicts}]));
+ if(!modes.length||!paper.length)return results;
+ const folds=source.filter(l=>l.type==='M'||l.type==='V');
+ for(const [index,sheet] of asPapers(paper).entries()){
+  const sheetIndex=sheetIndices?.[index]??index,outline=boundary(sheet);
+  // Creases drawn exactly along a sheet edge are not interior folding rays.
+  const relevant=folds.filter(l=>{
+   const c=clipSegment(l,sheet);
+   return c&&!outline.some(e=>lineDist(c.a,e)<=EPS&&lineDist(c.b,e)<=EPS);
+  });
+  const g=graph(relevant,{paper:sheet}),adj=g.points.map(()=>[]);
+  for(const e of g.edges){
+   adj[e.a].push(e);adj[e.b].push(e);
+   if(e.conflict){
+    const a=g.points[e.a],b=g.points[e.b];
+    conflicts.push({sheetIndex,a,b,point:lerp(a,b,.5)});
+   }
+  }
   for(let i=0;i<g.points.length;i++){
    const p=g.points[i],es=adj[i];
-   if(!es.length||onBoundary(p,sheet))continue;
+   if(!es.length||outline.some(e=>lineDist(p,e)<=EPS))continue;
+   const rays=es.map(e=>{
+    const q=sub(g.points[e.a===i?e.b:e.a],p);
+    return {angle:(Math.atan2(q.y,q.x)+2*Math.PI)%(2*Math.PI),type:e.conflict?'?':e.type};
+   }).sort((a,b)=>a.angle-b.angle);
+   const degree=rays.length,mountain=rays.filter(r=>r.type==='M').length,valley=rays.filter(r=>r.type==='V').length,ambiguous=degree-mountain-valley;
+   const sectors=rays.map((r,j)=>(j===degree-1?rays[0].angle+2*Math.PI:rays[j+1].angle)-r.angle);
+   const even=degree%2===0;
+   const alternating=even?[sectors.reduce((sum,a,j)=>sum+(j%2===0?a:0),0),sectors.reduce((sum,a,j)=>sum+(j%2===1?a:0),0)]:null;
+   const maekawa=ambiguous?'unknown':Math.abs(mountain-valley)===2?'pass':'fail';
+   const kawasaki=even&&Math.abs(alternating[0]-Math.PI)<KAWASAKI_TOLERANCE?'pass':'fail';
+   details.push({point:p,sheetIndex,degree,mountain,valley,ambiguous,rays,sectors,alternating,maekawa,kawasaki});
    for(const mode of modes){
-    const r=results[mode];r.checked.push(p);
-    let valid=false;
-    if(mode==='M')valid=Math.abs(es.filter(e=>e.type==='M').length-es.filter(e=>e.type==='V').length)===2;
-    else if(es.length%2===0){
-     const angles=es.map(e=>{const q=sub(g.points[e.a===i?e.b:e.a],p);return Math.atan2(q.y,q.x);}).sort((a,b)=>a-b);
-     let sum=0;for(let j=0;j<angles.length;j+=2)sum+=angles[j+1]-angles[j];
-     valid=Math.abs(sum-Math.PI)<1e-4;
-    }
-    if(!valid)r.bad.push(p);
+    const r=results[mode],verdict=mode==='M'?maekawa:kawasaki;
+    if(verdict==='unknown'){r.undetermined.push(p);continue;}
+    r.checked.push(p);if(verdict==='fail')r.bad.push(p);
    }
   }
  }
+ for(const mode of modes)results[mode].conflict=conflicts.length>0;
  return results;
 }
 export function checkTheorem(source,mode,paper=activePapers){return checkTheorems(source,[mode],paper)[mode];}

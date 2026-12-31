@@ -649,6 +649,36 @@ FOLDの面データが多すぎます	Too much FOLD face data.
 対称軸にするグリッドの横線を指定	Choose a horizontal grid line as the reflection axis
 編集中：なし	Current draft: None
 対象線分をタップ・範囲ドラッグで選択（空白タップで全解除）	Tap or drag to select source lines (tap blank to clear)
+両定理を判定	Check both theorems
+両定理を判定しました	Checked both theorems.
+平坦折りの局所判定	Local flat-foldability
+表示中の用紙の内部頂点を判定します。全体の平坦折り可能性を保証するものではありません。	Checks interior vertices of visible sheets. This does not guarantee global flat-foldability.
+前の違反箇所	Previous issue
+次の違反箇所	Next issue
+違反位置へ移動	Go to issue
+違反頂点数	Violating vertices
+山谷の重複部分数	Overlapping mountain/valley segments
+前川定理の判定保留数	Maekawa: undetermined vertices
+問題の種類	Issue type
+山谷の重複	Mountain/valley overlap
+定理違反	Theorem violation
+基準グリッド座標（右・下が正）	Reference grid coordinates (right/down positive)
+重複線	Overlapping creases
+判定への影響	Effect on analysis
+重複部分の山谷を確定できません。	The fold type of the overlapping segment is ambiguous.
+接続する折り線の本数	Incident creases
+条件を満たす	Condition satisfied
+判定保留	Undetermined
+条件違反	Condition violated
+山谷未確定	Ambiguous fold types
+山谷の本数差	Mountain/valley count difference
+違反理由	Reason for violation
+山折りと谷折りの本数差が2ではありません。	The difference between mountain and valley counts is not 2.
+交互の角度和 A	Alternating angle sum A
+交互の角度和 B	Alternating angle sum B
+交互の角度和が180°ではありません。	The alternating angle sums are not 180°.
+折り線の本数が奇数です。	The number of creases is odd.
+頂点周囲の角度	Angles around vertex
 `;
 
 export const englishTemplates = `{0#}本	{0} lines

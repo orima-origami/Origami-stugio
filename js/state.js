@@ -1,9 +1,9 @@
-import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.8.1';
-import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine} from './geometry.js?v=2.8.1';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.8.1';
-import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.8.1';
-import {splitBoundaryIntersections} from './topology.js?v=2.8.1';
-import {pointBuckets} from './spatial-index.js?v=2.8.1';
+import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.0';
+import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine} from './geometry.js?v=2.9.0';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.0';
+import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.0';
+import {splitBoundaryIntersections} from './topology.js?v=2.9.0';
+import {pointBuckets} from './spatial-index.js?v=2.9.0';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.
@@ -70,16 +70,18 @@ let analysisCache=null;
 export function refreshAnalysis(){
  const modes=state.analysisModes;
  if(!modes.length)return state.analysisReports;
- const key=modes.join(',');
+ const indices=state.papers.map((_,i)=>i).filter(i=>state.paperSettings[i].visible);
+ const key=modes.join(',')+'|'+indices.join(',');
  if(analysisCache?.lines===state.lines&&analysisCache.papers===state.papers&&analysisCache.key===key)return state.analysisReports;
- state.analysisReports=checkTheorems(state.lines,modes,state.papers);
+ state.analysisReports=checkTheorems(state.lines,modes,indices.map(i=>state.papers[i]),{sheetIndices:indices});
  state.marks=modes.flatMap(mode=>state.analysisReports[mode].bad.map(p=>({...p,mode,color:mode==='M'?'#ff6600':'#9c36e0'})));
  analysisCache={lines:state.lines,papers:state.papers,key};
  return state.analysisReports;
 }
 export function enableAnalysis(mode){
- if(!['M','K'].includes(mode))return false;
- if(!state.analysisModes.includes(mode))state.analysisModes=['M','K'].filter(m=>m===mode||state.analysisModes.includes(m));
+ if(!['M','K','both'].includes(mode))return false;
+ if(mode==='both')state.analysisModes=['M','K'];
+ else if(!state.analysisModes.includes(mode))state.analysisModes=['M','K'].filter(m=>m===mode||state.analysisModes.includes(m));
  refreshAnalysis();return true;
 }
 export function clearAnalysis(){
