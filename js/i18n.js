@@ -1,12 +1,22 @@
 // Japanese is the source locale. Display-only strings never enter geometry.
-import {english,englishTemplates} from './i18n-en.js?v=2.8.0';
+import {english,englishTemplates} from './i18n-en.js?v=2.8.1';
+import {chineseSimplified,chineseSimplifiedTemplates} from './i18n-zh-hans.js?v=2.8.1';
+import {chineseTraditional,chineseTraditionalTemplates} from './i18n-zh-hant.js?v=2.8.1';
+import {korean,koreanTemplates} from './i18n-ko.js?v=2.8.1';
 const rows=source=>source.trimEnd().split('\n').filter(s=>s.includes('\t')).map(s=>[s.slice(0,s.indexOf('\t')),s.slice(s.indexOf('\t')+1)]);
-export const catalog=new Map(rows(english));
+export const catalog=new Map(rows(english)); // Backward-compatible English catalog.
+const locales={
+ en:[catalog,new Map(rows(englishTemplates))],
+ 'zh-Hans':[new Map(rows(chineseSimplified)),new Map(rows(chineseSimplifiedTemplates))],
+ 'zh-Hant':[new Map(rows(chineseTraditional)),new Map(rows(chineseTraditionalTemplates))],
+ ko:[new Map(rows(korean)),new Map(rows(koreanTemplates))]
+};
+export const translationCatalogs=Object.freeze(Object.fromEntries(Object.entries(locales).map(([locale,[dictionary,patterns]])=>[locale,{dictionary,patterns}])));
 const escapeRegex=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const templates=rows(englishTemplates).map(([source,target])=>{
  const ids=[];let length=0,end=0,pattern='';
  for(const m of source.matchAll(/\{(\d+)(#?)\}/g)){
-  const literal=source.slice(end,m.index);length+=literal.length;pattern+=escapeRegex(literal)+(m[2]?'(-?\\d+(?:\\.\\d+)?)':(source.includes('範囲をドラッグ')||source.includes('を長押し'))?'([^。]+?)':'(.+?)');ids.push(Number(m[1]));end=m.index+m[0].length;
+  const literal=source.slice(end,m.index);length+=literal.length;pattern+=escapeRegex(literal)+(m[2]?'(-?\\d+(?:\\.\\d+)?)':(source.includes('範囲をドラッグ')||source.includes('を長押し'))?'([^。]+?)':source.startsWith('「')?'([\\s\\S]+?)':'(.+?)');ids.push(Number(m[1]));end=m.index+m[0].length;
  }
  length+=source.length-end;pattern+=escapeRegex(source.slice(end));
  return {source,target,ids,regex:new RegExp('^'+pattern+'$','u'),length};
@@ -14,43 +24,53 @@ const templates=rows(englishTemplates).map(([source,target])=>{
 let language='ja';
 const japanese=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 export const getLanguage=()=>language;
-export const supportedLanguages=Object.freeze(['ja','en']);
-function englishText(source,depth=0){
- if(!japanese.test(source)||depth>10)return source;
- if(catalog.has(source))return catalog.get(source);
- if(source.includes('\n'))return source.split('\n').map(s=>englishText(s,depth+1)).join('\n');
- for(const {regex,ids,target} of templates){
+export const supportedLanguages=Object.freeze(['ja','en','zh-Hans','zh-Hant','ko']);
+export const getDateLocale=()=>({ja:'ja-JP',en:'en-US','zh-Hans':'zh-CN','zh-Hant':'zh-TW',ko:'ko-KR'})[language]||'ja-JP';
+// Source Japanese remains the single canonical value; the chosen locale is
+// explicit in recursive calls, so translated strings are never retranslated.
+function localizedText(source,locale,depth=0){
+ if(!japanese.test(source)||depth>12)return source;
+ const [dictionary,patterns]=locales[locale];
+ if(dictionary.has(source))return dictionary.get(source);
+ const chinese=locale.startsWith('zh-');
+ const translate=(s)=>localizedText(s,locale,depth+1);
+ // A quoted user-defined name can contain newlines and must remain verbatim.
+ // Match only these patterns before splitting line-oriented status messages.
+ const quoted=source.startsWith('「');
+ if(source.includes('\n')&&!quoted)return source.split('\n').map(translate).join('\n');
+ for(const {source:key,regex,ids,target} of templates){
   const m=source.match(regex);if(!m)continue;
   const values=new Map(ids.map((id,i)=>[id,m[i+1]]));
-  return target.replace(/\{(\d+)(:t)?\}/g,(_,i,t)=>t?englishText(values.get(Number(i)),depth+1):values.get(Number(i)));
+  return (patterns.get(key)??target).replace(/\{(\d+)(:t)?\}/g,(_,i,t)=>t?translate(values.get(Number(i))):values.get(Number(i)));
  }
+ if(quoted&&source.includes('\n'))return source;
  // Compound status messages, preserving unknown values rather than guessing.
  if(source.endsWith('）')){
   const i=source.lastIndexOf('（');
   if(i>=0){const a=source.slice(0,i),b=source.slice(i+1,-1),suffix=source.slice(i);
-   if(catalog.has(suffix))return englishText(a,depth+1)+catalog.get(suffix);
-   const translated=englishText(b,depth+1);
-   if(translated!==b)return (a?englishText(a,depth+1)+' ':'')+'('+translated+')';
+   if(dictionary.has(suffix))return translate(a)+dictionary.get(suffix);
+   const translated=translate(b);
+   if(translated!==b)return (a?translate(a)+(chinese?'':' '):'')+(chinese?'（'+translated+'）':'('+translated+')');
   }
  }
  if(source.includes('。')){
   const fragments=source.split('。');
-  const translated=fragments.map(s=>catalog.has(s+'。')?catalog.get(s+'。'):englishText(s,depth+1));
-  if(translated.some((s,i)=>s!==fragments[i]))return translated.map((s,i)=>s?(s.replace(/[.!?]$/,'')+(i<fragments.length-1?'.':'')):'').join(' ').trim();
+  const translated=fragments.map(s=>dictionary.has(s+'。')?dictionary.get(s+'。'):translate(s));
+  if(translated.some((s,i)=>s!==fragments[i]))return translated.map((s,i)=>s?(s.replace(/[.!?。！？]$/u,'')+(i<fragments.length-1?(chinese?'。':'.'):'')):'').join(chinese?'':' ').trim();
  }
  for(const separator of ['：','／','・']){
   if(source.includes(separator)){
-   const items=source.split(separator),translated=items.map(s=>englishText(s,depth+1));
-   if(translated.some((s,i)=>s!==items[i]))return translated.join(separator==='：'?': ':separator==='／'?' / ':' · ');
+   const items=source.split(separator),translated=items.map(translate);
+   if(translated.some((s,i)=>s!==items[i]))return translated.join(separator==='：'?(chinese?'：':': '):separator==='／'?' / ':(chinese?'、':' · '));
   }
  }
  // Preserve surrounding whitespace and the disclosure triangle in menus.
  const match=source.match(/^(\s*)(.*?)(\s*[▾▸]?\s*)$/u);
- if(match&&match[2]!==source&&match[2])return match[1]+englishText(match[2],depth+1)+match[3];
+ if(match&&match[2]!==source&&match[2])return match[1]+translate(match[2])+match[3];
  return source;
 }
 export function tr(source,locale=language){
- const raw=String(source??'');return locale==='en'?englishText(raw):raw;
+ const raw=String(source??'');return Object.prototype.hasOwnProperty.call(locales,locale)?localizedText(raw,locale):raw;
 }
 // Record original strings once, so EN -> JA is lossless and repeated switching
 // cannot translate translations. Dynamic nodes are weakly referenced.
@@ -92,7 +112,7 @@ export function setLanguage(next){
  language=next;
  if(typeof document!=='undefined'){
   if(document.documentElement)document.documentElement.lang=language;
-  const select=document.getElementById('languageSelect');if(select)select.value=language;
+  const select=document.getElementById('languageSelect');if(select){if(!select.options||Array.from(select.options).some(o=>o.value===language))select.value=language;}
   for(const [node,raw] of staticText)if(node.isConnected)node.nodeValue=tr(raw);
   for(const [node,key,raw] of staticAttributes)if(node.isConnected)node.setAttribute(key,tr(raw));
   for(const node of document.querySelectorAll('[data-i18n-text]'))if(rawText.has(node))setText(node,rawText.get(node));

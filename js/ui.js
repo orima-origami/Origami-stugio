@@ -1,4 +1,4 @@
-import {setText} from './i18n.js?v=2.8.0';
+import {setText} from './i18n.js?v=2.8.1';
 // UI text is centralized here where possible, for later translation.
 export const $=id=>document.getElementById(id);
 export const paperListOpen=()=>$('tools')?.hidden!==true&&document.querySelector('[data-panel="paper"]')?.hidden===false;
