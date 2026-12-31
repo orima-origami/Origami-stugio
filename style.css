@@ -171,3 +171,10 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid
 /* V2.7.2: touch-sized snap and connected-selection options */
 #snapOptions select,#chainOptions select{display:block;width:100%;min-width:0;min-height:42px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px;margin:4px 0 8px;font-size:16px}
 #snapOptions select:disabled,#chainOptions select:disabled{opacity:.55}
+
+/* V2.7.3 per-sheet controls */
+.paperChooser .paperFlag{display:flex;align-items:center;gap:6px;min-height:34px;font-size:13px;color:var(--text);margin:0}
+.paperChooser .paperFlag input{width:18px;height:18px;accent-color:#82b8ff}
+.paperDetails{margin:9px 0;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:13px}
+.paperDetails summary{cursor:pointer;padding:5px 0;color:var(--text)}
+.paperEdgeLength{padding:4px 0;color:var(--muted);font-variant-numeric:tabular-nums}
