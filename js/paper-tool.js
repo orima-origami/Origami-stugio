@@ -1,14 +1,14 @@
 // Paper outline editing; a gesture previews a candidate, never edits the
 // document until release or explicit Apply. Outline edits leave creases intact;
 // whole-sheet transforms carry the crease geometry and the material lattice.
-import {state,replacePaper,replaceDocument,choosePaper,paperEditable,visibleLines,visibleBoundary,changePaperSettings,canChangeLines} from './state.js?v=2.7.4';
-import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,onBoundary,normalizePapers,clip,intersection,workRect,paperEdgeLock,paperVertexLock,scaleOutline,validWorkPoint,paperCenter} from './geometry.js?v=2.7.4';
-import {$,status,hints,isPaperTool,paperListOpen} from './ui.js?v=2.7.4';
-import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.7.4';
-import * as v from './view.js?v=2.7.4';
-import {splitPiece,movePiece,copyPiece,joinPieces,transformPiece,matchingFactor} from './paper-ops.js?v=2.7.4';
+import {state,gridSnapEnabled,replacePaper,replaceDocument,choosePaper,paperEditable,visibleLines,visibleBoundary,changePaperSettings,canChangeLines} from './state.js?v=2.7.6';
+import {SIZE,EPS,MAX_PAPER_VERTICES,rectPaper,validatePaperChange,dist,sub,add,mul,dot,unit,normal,lerp,project,param,lineDist,pt,movePaperEdge,movePaperVertex,samePaper,inside,onBoundary,normalizePapers,clip,intersection,workRect,paperEdgeLock,paperVertexLock,scaleOutline,validWorkPoint,paperCenter} from './geometry.js?v=2.7.6';
+import {$,status,hints,isPaperTool,paperListOpen} from './ui.js?v=2.7.6';
+import {snapOnLineInfo,vertexData,snapRadius,snapPointInfo,nearestLine} from './snap.js?v=2.7.6';
+import * as v from './view.js?v=2.7.6';
+import {splitPiece,movePiece,copyPiece,joinPieces,transformPiece,matchingFactor} from './paper-ops.js?v=2.7.6';
 
-import {defaultFrame,roundInFrame,normalizePaperGrids,restrictGrids,frameScale,frameDivision,toGrid} from './paper-grid.js?v=2.7.4';
+import {defaultFrame,roundInFrame,normalizePaperGrids,restrictGrids,frameScale,frameDivision,toGrid} from './paper-grid.js?v=2.7.6';
 const reasons={locked:'用紙がロック中または非表示です。用紙設定を変更してください',shapeLocked:'形状を維持できる範囲でドラッグしてください',gridLimit:'用紙グリッドの領域数・倍率・座標が上限を超えています（最大64領域、格子倍率1〜10000%）',scale:'倍率は1〜10000%の範囲で指定し、極端に短い線分を作らないようにしてください',shape:'凸多角形になるように変更してください（頂点3〜32個、座標は基準用紙の10倍以内）',outside:'折り線が用紙外に出るため変更できません',overlap:'別の用紙と重なるか、外周が不正です',cut:'用紙を2つに分ける直線を指定してください',limit:'用紙は最大16枚、作業座標は基準用紙の10倍以内です',join:'別の用紙の辺を指定してください',length:'同じ長さの辺を指定してください',concave:'接続結果が凸多角形にならないため接続できません',conflict:'配置先に異なる属性の重複線があります',noop:'変更はありません'};
 const radius=()=>16/Math.max(state.zoom,1e-9);
 const vertexAt=(raw,paper=state.paper)=>{
@@ -28,7 +28,7 @@ const outlineFrame=(p,fixed=false)=>{
  return fixed||state.gridMode==='fixed'?defaultFrame():set.find(r=>r.mask&&inside(p,r.mask))||set[0]||defaultFrame();
 };
 const paperSnap=(p,fixed=false)=>{
- if(!state.snap||!state.snapGrid)return p;
+ if(!state.snap||!gridSnapEnabled())return p;
  const q=roundInFrame(p,outlineFrame(p,fixed),state.grid);
  return state.gridAlways||dist(p,q)<=state.snapTolerance/state.zoom?q:p;
 };
@@ -136,7 +136,7 @@ function moveCandidate(drag,raw){
   }
   snap=point&&(!projection||point.error<=Math.min(tolerance,5/state.zoom)||point.error<=projection.error+EPS)?point:projection;
   if(snap){anchor=snap.source;offset=sub(snap.p,anchor);}
-  else if(state.snapGrid){
+  else if(gridSnapEnabled()){
    const aim=add(anchor,offset);
    if($('paperPlacementSnap')?.value==='vertex'){
     const p=paperSnap(aim,true);
@@ -226,7 +226,7 @@ function lockedVertexSnap(aim,{pivot,axis}){
  }
  const best=options.sort((a,b)=>a.error-b.error||Number(a.kind==='line')-Number(b.kind==='line'))[0];
  if(best)return best;
- if(!state.snapGrid)return null;
+ if(!gridSnapEnabled())return null;
  // Intersect the ray with the grid in its own coordinate frame. The lattice
  // extends beyond the original outline, just as in free outline edits.
  const frame=outlineFrame(aim),p=toGrid(pivot,frame),q=toGrid(aim,frame),
@@ -270,7 +270,7 @@ function lockedCandidate(drag,delta){
    if(corrected&&lineDist(snap.p,{a:corrected[index],b:corrected[j]})<=EPS)
     return {paper:corrected,snap};
   }
-  if(state.snapGrid){
+  if(gridSnapEnabled()){
    const q=paperSnap(start);
    return {paper:make(offset+dot(sub(q,start),n)),snap:null};
   }
@@ -289,7 +289,7 @@ function dragCandidate(drag,raw){
  let offset=dot(delta,n);
  const snap=state.snap?edgeSnap(a,b,project(drag.raw,{a,b}),n,offset):null;
  if(snap)offset+=snap.correction;
- else if(state.snap&&state.snapGrid){
+ else if(state.snap&&gridSnapEnabled()){
   const moved=add(a,mul(n,offset)),snapped=paperSnap(moved);
   offset+=dot(sub(snapped,moved),n);
  }

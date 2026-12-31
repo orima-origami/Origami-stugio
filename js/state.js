@@ -1,7 +1,7 @@
-import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.7.4';
-import {getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine} from './geometry.js?v=2.7.4';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.7.4';
-import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.7.4';
+import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.7.6';
+import {getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine} from './geometry.js?v=2.7.6';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.7.6';
+import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.7.6';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.
@@ -43,6 +43,8 @@ export function changePaperSettings(index,patch){
  if(!normalized||samePaperSettings(normalized,state.paperSettings))return false;
  record();installSettings(normalized);state.pending=null;state.selected.clear();state.rangeRevision++;return true;
 }
+// Leave the stored grid preferences intact while the visible grid is OFF.
+export const gridSnapEnabled=()=>state.showGrid&&state.snapGrid;
 export function currentGridDomains(all=false){
  const papers=state.papers,grids=state.paperGrids,mode=state.gridMode,extended=state.gridExtended;
  const index=all||state.allowOutside?-1:state.activePaperIndex,key=[index,mode,extended].join(':');
@@ -54,7 +56,7 @@ export const state={
  get paper(){return getPaper();},set paper(value){setPaper(value);},get papers(){return getPapers();},get paperGrids(){return getGrids();},get paperSettings(){return getSettings();},gridMode:'paper',preservePaperShape:true,get activePaperIndex(){return getPaperIndex();},gridExtended:false,allowOutside:true,
  lines:[], selected:new Set(), undo:[], redo:[], tool:'draw', attribute:'M', pending:null, marks:[], analysisModes:[], analysisReports:{},
  projectId:null, projectName:'無題', grid:16, showGrid:true, snap:true,
- autoSplit:false, overwriteLines:true, alternateFolds:true, angleParts:3, perpParts:3, showConstructionPoints:true, showVertices:true, snapVertices:true, snapGrid:true, snapLines:true, gridAlways:true, snapTolerance:12, snapPriority:"balanced", showSnapTarget:true, angleSnap:false, angleStep:45, snapTarget:null, inputMode:'auto', lastPenAt:-Infinity, penDown:false,
+ autoSplit:false, overwriteLines:true, alternateFolds:true, angleParts:3, perpParts:3, showConstructionPoints:true, showVertices:true, snapVertices:true, snapGrid:true, snapLines:true, gridAlways:true, snapTolerance:12, snapPriority:"balanced", showSnapTarget:true, angleSnap:true, angleStep:45, snapTarget:null, inputMode:'auto', lastPenAt:-Infinity, penDown:false,
  rangeTypes:['M','V','U'], rangeExpand:false, rangeHit:'cross', rangeMode:'replace', rangeRevision:0, chainSameType:false, chainMode:"straight", moveRangeOnly:false,
  favorites:[...DEFAULT_FAVORITES],showFavorites:true,panelLayout:'normal',showLoupe:true,loupeZoom:3,
  measure:true, dimensions:true, exact:true, zoom:1, baseZoom:1, offset:{x:0,y:0}

@@ -1,3 +1,4 @@
+import {buildSpatialIndex,pointBuckets} from './spatial-index.js?v=2.7.6';
 // Coordinates use a fixed 600×600 reference grid, y downward.
 // The sheet is an independent convex polygon.
 export const SIZE=600, EPS=1e-4;
@@ -188,10 +189,51 @@ export function reflect(p,a,b){const d=sub(b,a),q=dot(d,d);return q<EPS*EPS?p:su
 export function rotate(p,c,degrees){const a=degrees*Math.PI/180,d=sub(p,c);return add(c,pt(d.x*Math.cos(a)-d.y*Math.sin(a),d.x*Math.sin(a)+d.y*Math.cos(a)));}
 export function splitParams(l,source,index=-1){const ts=[];const push=p=>{if(p&&lineDist(p,l)<EPS){const t=param(p,l);if(t>0&&t<1)ts.push(t);}};source.forEach((m,i)=>{if(i!==index){push(intersection(l,m));push(m.a);push(m.b);}});return ts;}
 export function segments(l,ts,paper){const length=dist(l.a,l.b);if(length<EPS)return [];const sorted=[0,...ts.filter(t=>Number.isFinite(t)&&t>0&&t<1),1].sort((a,b)=>a-b);const keep=[0];for(const t of sorted.slice(1,-1))if((t-keep.at(-1))*length>EPS&&(1-t)*length>EPS)keep.push(t);keep.push(1);return keep.slice(1).map((t,i)=>line(lerp(l.a,l.b,keep[i]),lerp(l.a,l.b,t),l.type,paper));}
-export function splitAll(source,paper){const result=[];source.forEach((l,i)=>segments(l,splitParams(l,source,i),paper).forEach(s=>{if(!result.some(m=>m.type===s.type&&sameLine(m,s)))result.push(s);}));return result;}
+export function splitAll(source,paper,extra=[]){
+ const candidates=extra.length?[...source,...extra]:source;
+ const spatial=buildSpatialIndex(candidates),result=[],endpoints=pointBuckets(EPS);
+ // intersection() accepts parameters within 1e-8 of either end. Retain
+ // that allowance even for long lines and preserve the old pair order.
+ const pad=EPS+spatial.maxSpan*4e-8;
+ source.forEach((l,i)=>{
+  const ts=[];
+  const push=p=>{if(p&&lineDist(p,l)<EPS){const t=param(p,l);if(t>0&&t<1)ts.push(t);}};
+  for(const j of spatial.query(spatial.boxes[i],pad)){
+   if(i===j)continue;const m=candidates[j];
+   push(intersection(l,m));push(m.a);push(m.b);
+  }
+  for(const part of segments(l,ts,paper)){
+   if(endpoints.near(part.a).some(j=>result[j].type===part.type&&sameLine(result[j],part)))continue;
+   const n=result.length;result.push(part);endpoints.add(part.a,n);endpoints.add(part.b,n);
+  }
+ });
+ return result;
+}
 export function graph(source,{aux=false,border=false,paper=activePapers}={}){
- if(Array.isArray(paper?.[0])){const points=[],edges=[];for(const sheet of paper){const g=graph(source,{aux,border,paper:sheet}),offset=points.length;points.push(...g.points);edges.push(...g.edges.map(e=>({...e,a:e.a+offset,b:e.b+offset})));}return{points,edges};}
-const all=splitAll([...source.filter(l=>aux||l.type!=='U').map(l=>clipSegment(l,paper)).filter(Boolean),...(border?boundary(paper):[])]);const points=[],edges=[];const id=p=>{let i=points.findIndex(q=>equal(p,q));if(i<0){i=points.length;points.push(p);}return i;};for(const l of all){const a=id(l.a),b=id(l.b);if(a===b)continue;const e=edges.find(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a));if(e){if(l.type==='B'||e.type==='B'){e.type='B';e.conflict=false;}else if(e.type!==l.type)e.conflict=true;}else edges.push({a,b,type:l.type,conflict:false});}return{points,edges};}
+ if(Array.isArray(paper?.[0])){
+  const points=[],edges=[];
+  for(const sheet of paper){
+   const g=graph(source,{aux,border,paper:sheet}),offset=points.length;
+   for(const p of g.points)points.push(p);
+   for(const e of g.edges)edges.push({...e,a:e.a+offset,b:e.b+offset});
+  }
+  return {points,edges};
+ }
+ const all=splitAll([...source.filter(l=>aux||l.type!=='U').map(l=>clipSegment(l,paper)).filter(Boolean),...(border?boundary(paper):[])]);
+ const points=[],edges=[],buckets=pointBuckets(EPS),edgeMap=new Map();
+ const id=p=>{
+  let i=buckets.near(p).find(j=>equal(p,points[j]));
+  if(i===undefined){i=points.length;points.push(p);buckets.add(p,i);}
+  return i;
+ };
+ for(const l of all){
+  const a=id(l.a),b=id(l.b);if(a===b)continue;
+  const key=Math.min(a,b)+':'+Math.max(a,b),e=edgeMap.get(key);
+  if(e){if(l.type==='B'||e.type==='B'){e.type='B';e.conflict=false;}else if(e.type!==l.type)e.conflict=true;}
+  else{const edge={a,b,type:l.type,conflict:false};edges.push(edge);edgeMap.set(key,edge);}
+ }
+ return {points,edges};
+}
 // Evaluate selected local conditions using a single graph per sheet.
 // Auxiliary lines and boundary vertices retain the previous semantics.
 export function checkTheorems(source,modes=['M','K'],paper=activePapers){

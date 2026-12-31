@@ -1,5 +1,7 @@
 // Attribute and connected collinear selection (no geometry is modified).
-import {EPS,dist,unit,sub,cross,dot,lineDist,intersection} from './geometry.js?v=2.7.4';
+import {EPS,dist,unit,sub,cross,dot,lineDist,intersection} from './geometry.js?v=2.7.6';
+
+import {buildSpatialIndex} from './spatial-index.js?v=2.7.6';
 
 export function attributeIndices(lines,type){
  if(!['M','V','U'].includes(type))return [];
@@ -53,11 +55,13 @@ function networkIndices(lines,seedIndex,{sameType,types}){
   const parent=lines.map((_,i)=>i),size=lines.map(()=>1);
   function root(i){while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
   const boxes=lines.flatMap((l,i)=>allowed&&!allowed.has(l.type)||dist(l.a,l.b)<=EPS?[]:[{i,l,x0:Math.min(l.a.x,l.b.x),x1:Math.max(l.a.x,l.b.x),y0:Math.min(l.a.y,l.b.y),y1:Math.max(l.a.y,l.b.y)}]).sort((a,b)=>a.x0-b.x0);
+  const spatial=buildSpatialIndex(boxes,x=>x);
   for(let i=0;i<boxes.length;i++){
    const a=boxes[i];
-   for(let j=i+1;j<boxes.length&&boxes[j].x0<=a.x1+EPS;j++){
+   for(const j of spatial.query(a,EPS)){
+    if(j<=i)continue;
     const b=boxes[j];
-    if(b.y0>a.y1+EPS||a.y0>b.y1+EPS||(a.l.type==='B')!==(b.l.type==='B')||sameType&&a.l.type!==b.l.type)continue;
+    if((a.l.type==='B')!==(b.l.type==='B')||sameType&&a.l.type!==b.l.type)continue;
     let u=root(a.i),v=root(b.i);if(u===v)continue;
     if(!intersection(a.l,b.l)&&![a.l.a,a.l.b].some(p=>lineDist(p,b.l)<=EPS)&&![b.l.a,b.l.b].some(p=>lineDist(p,a.l)<=EPS))continue;
     if(size[u]<size[v])[u,v]=[v,u];

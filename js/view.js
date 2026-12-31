@@ -1,15 +1,15 @@
-import {loupeLayout} from './workspace-ui.js?v=2.7.4';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.7.4';
-import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines} from './state.js?v=2.7.4';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.7.4';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.7.4';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.7.4';
-import {vertexData} from './snap.js?v=2.7.4';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.7.4';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.7.4';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.7.4';
-import {paperDimensions as measurePaper} from './paper-settings.js?v=2.7.4';
-import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.7.4';
+import {loupeLayout} from './workspace-ui.js?v=2.7.6';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.7.6';
+import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines} from './state.js?v=2.7.6';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.7.6';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.7.6';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.7.6';
+import {vertexData} from './snap.js?v=2.7.6';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.7.6';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.7.6';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.7.6';
+import {paperDimensions as measurePaper} from './paper-settings.js?v=2.7.6';
+import {gridLines,gridDomainsFor} from './paper-grid.js?v=2.7.6';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -165,9 +165,27 @@ function drawGridPath(domains,parent,attrs={}){
  for(const l of gridLines(domains,state.grid))d+='M'+n(l.a.x)+' '+n(l.a.y)+'L'+n(l.b.x)+' '+n(l.b.y)+' ';
  if(d)el('path',{d,stroke:'#dcdfe3','stroke-width':.65,'vector-effect':'non-scaling-stroke',fill:'none',...attrs},parent);
 }
+let gridRenderCache=null;
 export function drawGrid(){
- const group=$('grid');group.replaceChildren();if(!state.showGrid)return;
- drawGridPath(currentGridDomains(true),group);
+ const group=$('grid'),domains=currentGridDomains(true);
+ if(gridRenderCache?.group===group&&gridRenderCache.domains===domains&&gridRenderCache.division===state.grid&&gridRenderCache.visible===state.showGrid)return;
+ gridRenderCache={group,domains,division:state.grid,visible:state.showGrid};
+ // Recreate the visible grid from the complete current geometry. Safari
+ // can partially repaint one large SVG path after hiding/showing it.
+ // Ordinary grids use separate native lines; exceptionally large grids
+ // retain small path batches rather than creating thousands of DOM nodes.
+ group.replaceChildren();
+ group.setAttribute('display',state.showGrid?'inline':'none');
+ if(!state.showGrid)return;
+ const attrs={stroke:'#dcdfe3','stroke-width':.65,'vector-effect':'non-scaling-stroke',fill:'none'};
+ const n=x=>Math.round(x*1e8)/1e8;
+ let count=0,parts=[];
+ const flush=()=>{if(parts.length)el('path',{...attrs,d:parts.join(' ')},group);parts=[];};
+ for(const l of gridLines(domains,state.grid)){
+  if(count++<512)el('line',{...attrs,x1:n(l.a.x),y1:n(l.a.y),x2:n(l.b.x),y2:n(l.b.y)},group);
+  else{parts.push('M'+n(l.a.x)+' '+n(l.a.y)+'L'+n(l.b.x)+' '+n(l.b.y));if(parts.length>=64)flush();}
+ }
+ flush();
 }
 export function previewPaperGrid(paper,regions,parent=preview()){
  if(state.showGrid&&state.gridMode==='paper'&&paper&&regions)
@@ -287,7 +305,22 @@ export function renderPaperHandles(){
   }else el('circle',{cx:p.x,cy:p.y,r:6.5/z,fill:'#fff',stroke:state.tool==='paperRemove'?'#d97706':'#7c3aed','stroke-width':2.4,'vector-effect':'non-scaling-stroke','data-paper-vertex':i},group);
  }
 }
-export function renderSelection(){const g=$('selection');g.replaceChildren();for(const l of selectedLines()){svgLine(l,g,'#16b866',3.6);dot(l.a,g,'#16b866',3);dot(l.b,g,'#16b866',3);} $('selectedCount').textContent=state.selected.size+'本';if($('quickSelectionCount')){$('quickSelectionCount').textContent='選択 '+state.selected.size+'本';$('quickSelectionCount').hidden=!state.selected.size;}for(const b of document.querySelectorAll('[data-needs-selection]'))b.disabled=state.selected.size<(Number(b.dataset.minSelection)||1);}
+export function renderSelection(){const g=$('selection');g.replaceChildren();const lines=selectedLines();
+ if(lines.length<96){for(const l of lines){svgLine(l,g,'#16b866',3.6);dot(l.a,g,'#16b866',3);dot(l.b,g,'#16b866',3);}}
+ else{
+  const r=3/state.zoom;
+  for(let i=0;i<lines.length;i+=512){
+   const batch=lines.slice(i,i+512);
+   el('path',{d:batch.map(l=>'M'+l.a.x+' '+l.a.y+'L'+l.b.x+' '+l.b.y).join(' '),fill:'none',stroke:'#16b866','stroke-width':3.6,'stroke-linecap':'round','vector-effect':'non-scaling-stroke'},g);
+  }
+  // Endpoint markers sit above all highlight strokes in large selections.
+  for(let i=0;i<lines.length;i+=512){
+   const parts=[];
+   for(const l of lines.slice(i,i+512))for(const p of [l.a,l.b])parts.push('M'+(p.x-r)+' '+p.y+'a'+r+' '+r+' 0 1 0 '+2*r+' 0a'+r+' '+r+' 0 1 0 '+(-2*r)+' 0');
+   el('path',{d:parts.join(' '),fill:'#16b866',stroke:'#fff','stroke-width':1,'vector-effect':'non-scaling-stroke'},g);
+  }
+ }
+ $('selectedCount').textContent=state.selected.size+'本';if($('quickSelectionCount')){$('quickSelectionCount').textContent='選択 '+state.selected.size+'本';$('quickSelectionCount').hidden=!state.selected.size;}for(const b of document.querySelectorAll('[data-needs-selection]'))b.disabled=state.selected.size<(Number(b.dataset.minSelection)||1);}
 export function renderMeasurements(){const g=$('measureLayer');g.replaceChildren();const info=$('measureInfo');info.replaceChildren();info.hidden=!state.measure;if(!state.measure)return;const rows=measureRows();if(!rows.length)info.textContent='線分を選択してください';for(const [name,value,kind=''] of rows){const row=document.createElement('div');row.className='measureRow';const title=document.createElement('div');title.className='measureLabel';title.textContent=name;const v=document.createElement('div');v.className='measureValue '+kind;v.textContent=typeof value==='number'?format(value)+' grid':value;row.append(title,v);if(typeof value==='number'&&state.exact){const s=exact(value);if(s&&s!==format(value)){const e=document.createElement('div');e.className='measureExact';e.textContent='近似式：'+s;row.append(e);}}info.append(row);}renderDimensions();}
 function renderDimensions(){const g=$('measureLayer');g.replaceChildren();const c={X:'#c78415',Y:'#2563eb',L:'#168b55'};for(const d of dimensionData()){if(d.a&&d.b)svgLine(d,g,c[d.kind],1.4,'5 3');if(d.text)label(d.pos,d.text,c[d.kind],g);}}
 export function analysisText(mode){
@@ -296,11 +329,15 @@ export function analysisText(mode){
  return name+'：'+r.checked.length+'頂点、違反 '+r.bad.length+'箇所。'+
   (r.conflict?'山谷の異なる折り線が重複しています。':r.checked.length&&!r.bad.length?'局所条件を満たしています。':!r.checked.length?'判定対象の内部頂点はありません。':'');
 }
+let markRenderCache=null;
 function drawMarks(){
  refreshAnalysis();
- const g=$('markers');g.replaceChildren();
- const both=state.analysisModes.length===2;
- for(const p of state.marks.filter(visiblePoint))el('circle',{cx:p.x,cy:p.y,r:(both&&p.mode==='K'?12:8)/state.zoom,stroke:p.color||'#ff6600','stroke-width':2.5,fill:'none','vector-effect':'non-scaling-stroke','data-theorem':p.mode},g);
+ const g=$('markers'),both=state.analysisModes.length===2;
+ if(!(markRenderCache?.group===g&&markRenderCache.marks===state.marks&&markRenderCache.zoom===state.zoom&&markRenderCache.both===both&&markRenderCache.papers===state.papers&&markRenderCache.settings===state.paperSettings)){
+  markRenderCache={group:g,marks:state.marks,zoom:state.zoom,both,papers:state.papers,settings:state.paperSettings};
+  g.replaceChildren();
+  for(const p of state.marks.filter(visiblePoint))el('circle',{cx:p.x,cy:p.y,r:(both&&p.mode==='K'?12:8)/state.zoom,stroke:p.color||'#ff6600','stroke-width':2.5,fill:'none','vector-effect':'non-scaling-stroke','data-theorem':p.mode},g);
+ }
  const result=$('result'),summary=state.analysisModes.map(analysisText).join('\n');
  if(result.textContent!==summary)result.textContent=summary;
  for(const [mode,action] of [['M','maekawa'],['K','kawasaki']]){
@@ -361,8 +398,28 @@ export function renderTransformOptions(){
 }
 let lastUITool=null;
 export function renderUI(){renderFavoriteButtons();if(lastUITool!==state.tool){$('settings').scrollTop=0;lastUITool=state.tool;}for(const b of document.querySelectorAll('[data-tool="range"]'))b.hidden=true;renderMultiGuides();renderMultiOptions();renderRangeOptions();renderTransformOptions();renderPaperOptions();renderPaperHandles();for(const b of document.querySelectorAll('[data-tool]')){const active=b.dataset.tool===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-action]'))if(EDIT_TOOLS.includes(b.dataset.action)){const active=b.dataset.action===state.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}for(const b of document.querySelectorAll('[data-attribute]')){const active=b.dataset.attribute===state.attribute;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}$('activeTool').textContent=labels[state.tool]||state.tool;if($('currentToolStatus'))$('currentToolStatus').textContent=labels[state.tool]||state.tool;$('divisionOptions').hidden=state.tool!=='divide';$('ratioOptions').hidden=state.tool!=='ratio';if(!$('transformOptions'))$('rotateOptions').hidden=state.tool!=='rotate';$('lineCount').textContent=state.lines.length+'本';$('projectName').textContent=state.projectName;document.title=state.projectName+' – Origami Studio';for(const name of ['undo','redo'])document.querySelector('[data-action="'+name+'"]').disabled=!state[name].length;}
-export function render(){renderPaper();const g=$('creases');g.replaceChildren();for(const l of visibleLines())svgLine(l,g,colors[l.type]);renderVertices();renderSelection();renderMeasurements();drawMarks();renderConstructionPoints();renderMultiGuides();renderUI();}
-export function transform(){hideLoupe();$('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';renderVertices();renderSelection();renderDimensions();drawMarks();renderConstructionPoints();renderMultiGuides();renderPaperHandles();}
+// Keep small patterns unchanged. Batch consecutive creases of the same
+// attribute for larger ones, preserving overdraw order between attributes.
+export function renderCreasePaths(lines,parent){
+ if(lines.length<96){for(const l of lines)svgLine(l,parent,colors[l.type]);return;}
+ let parts=[],type=null;
+ const flush=()=>{
+  if(parts.length===1)svgLine(parts[0],parent,colors[type]);
+  else if(parts.length)el('path',{d:parts.map(l=>'M'+l.a.x+' '+l.a.y+'L'+l.b.x+' '+l.b.y).join(' '),fill:'none',stroke:colors[type]||'#888','stroke-width':1.7,'stroke-linecap':'round','vector-effect':'non-scaling-stroke'},parent);
+  parts=[];
+ };
+ for(const l of lines){if(l.type!==type||parts.length>=512){flush();type=l.type;}parts.push(l);}
+ flush();
+}
+let creaseRenderCache=null;
+function renderCreases(){
+ const group=$('creases'),lines=state.lines,papers=state.papers,settings=state.paperSettings;
+ if(creaseRenderCache?.group===group&&creaseRenderCache.lines===lines&&creaseRenderCache.papers===papers&&creaseRenderCache.settings===settings)return;
+ creaseRenderCache={group,lines,papers,settings};
+ group.replaceChildren();renderCreasePaths(visibleLines(),group);
+}
+export function render(){renderPaper();renderCreases();renderVertices();renderSelection();renderMeasurements();drawMarks();renderConstructionPoints();renderMultiGuides();renderUI();}
+export function transform(positionOnly=false){hideLoupe();$('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');$('zoomLabel').textContent=Math.round(state.zoom/state.baseZoom*100)+'%';if(positionOnly)return;renderVertices();renderSelection();renderDimensions();drawMarks();renderConstructionPoints();renderMultiGuides();renderPaperHandles();}
 export function local(e){const r=$('canvas').getBoundingClientRect();return pt(e.clientX-r.left,e.clientY-r.top);}
 export const paperPoint=p=>pt((p.x-state.offset.x)/state.zoom,(p.y-state.offset.y)/state.zoom);
 let lastViewport=null;
@@ -412,5 +469,5 @@ export function renderQuickSettings(){
   b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
  }
 }
-export function zoomAt(factor,oldPoint,newPoint=oldPoint){const z=clamp(state.zoom*factor,state.baseZoom*.15,state.baseZoom*40),ratio=z/state.zoom;state.offset=pt(newPoint.x-(oldPoint.x-state.offset.x)*ratio,newPoint.y-(oldPoint.y-state.offset.y)*ratio);state.zoom=z;transform();}
+export function zoomAt(factor,oldPoint,newPoint=oldPoint){const z=clamp(state.zoom*factor,state.baseZoom*.15,state.baseZoom*40),ratio=z/state.zoom;state.offset=pt(newPoint.x-(oldPoint.x-state.offset.x)*ratio,newPoint.y-(oldPoint.y-state.offset.y)*ratio);state.zoom=z;transform(ratio===1);}
 export function zoomCenter(f){const r=$('canvas').getBoundingClientRect();zoomAt(f,pt(r.width/2,r.height/2));}

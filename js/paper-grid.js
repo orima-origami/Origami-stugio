@@ -1,7 +1,7 @@
 // A material lattice has a similarity coordinate frame and (after a join) an
 // optional convex region. The canvas lattice is a separate fixed reference.
 // All visible segments, snap points and reflection axes share these domains.
-import {SIZE,EPS,pt,add,sub,mul,dot,cross,dist,lerp,inside,normalizePaper,signedArea,gridBounds,gridAreaContains,gridSegment,lineDist,papersOverlap} from './geometry.js?v=2.7.4';
+import {SIZE,EPS,pt,add,sub,mul,dot,cross,dist,lerp,inside,normalizePaper,signedArea,gridBounds,gridAreaContains,gridSegment,lineDist,papersOverlap} from './geometry.js?v=2.7.6';
 export const MAX_GRID_REGIONS=64;
 export const MIN_GRID_SCALE=.01,MAX_GRID_SCALE=100;
 export const frameScale=f=>f.scale??1;
@@ -172,6 +172,18 @@ export function domainCrossings(line,raw,radius,domains,division){
   }
  }
  return cs;
+}
+// Keep always-grid angle snapping local. Along a straight line one of the
+// two grid axes crosses at least every sqrt(2) grid spacings.
+export function nearbyDomainCrossings(line,raw,domains,division){
+ const candidates=[];
+ for(const d of domainsAt(raw,domains)){
+  const limit=2*domainStep(d,division)*frameScale(d.frame)+EPS;
+  for(const c of domainCrossings(line,raw,limit,[d],division)){
+   if(dist(raw,c.p)<=limit)candidates.push(c);
+  }
+ }
+ return candidates;
 }
 export function nearestDomainAxis(raw,domains,division,zoom,orientation='both'){
  const limit=12/Math.max(zoom,1e-9);let best=null,bestDistance=limit;

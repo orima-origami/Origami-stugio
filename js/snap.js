@@ -1,20 +1,52 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state,currentGridDomains,visibleLines,visibleLineEntries,visibleBoundary,visiblePoint} from './state.js?v=2.7.4';
-import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper,clip} from './geometry.js?v=2.7.4';
+import {state,gridSnapEnabled,currentGridDomains,visibleLines,visibleLineEntries,visibleBoundary,visiblePoint} from './state.js?v=2.7.6';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper,clip} from './geometry.js?v=2.7.6';
 
-import {nearestDomainPoint,domainCrossings,domainContains,domainsAt} from './paper-grid.js?v=2.7.4';
+import {nearestDomainPoint,domainCrossings,domainContains,domainsAt,nearbyDomainCrossings} from './paper-grid.js?v=2.7.6';
 
-const vertexCaches=[{},{}];
+import {buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.7.6';
+
+// Keep a few recent immutable sources, including the active drag targets.
+// A settings or paper change must invalidate even unchanged crease arrays.
+const vertexCaches=[],lineContexts=[],vertexIndexes=new WeakMap();
+function recent(cache,source,extra,create){
+ const paper=state.papers,settings=state.paperSettings;
+ const i=cache.findIndex(c=>c.source===source&&c.paper===paper&&c.settings===settings&&c.extra===extra);
+ if(i>=0){const [entry]=cache.splice(i,1);cache.unshift(entry);return entry.value;}
+ const value=create();cache.unshift({source,paper,settings,extra,value});
+ if(cache.length>3)cache.pop();
+ return value;
+}
+function lineContext(source=state.lines){
+ return recent(lineContexts,source,null,()=>{
+  const entries=visibleLineEntries(source),lines=entries.map(e=>e.line),edges=visibleBoundary();
+  return {entries,lines,edges,index:buildSpatialIndex(lines),edgeIndex:buildSpatialIndex(edges)};
+ });
+}
+function linesNear(source,p,radius,includeBoundary=true){
+ const c=lineContext(source),box=around(p,radius);
+ const lines=c.index.query(box,EPS).map(i=>c.lines[i]);
+ if(includeBoundary)for(const i of c.edgeIndex.query(box,EPS))lines.push(c.edges[i]);
+ return lines;
+}
+function verticesNear(source,p,radius){
+ const vertices=vertexData(source);
+ let index=vertexIndexes.get(vertices);
+ if(!index){index=buildSpatialIndex(vertices,v=>pointBox(v.p));vertexIndexes.set(vertices,index);}
+ return index.query(around(p,radius),EPS).map(i=>vertices[i]);
+}
+
 const priority={endpoint:0,intersection:0,'boundary-intersection':0,corner:0,'grid-line':1,grid:2,line:3};
 const candidate=(p,kind)=>({p:pt(p.x,p.y),kind});
 export const snapRadius=()=>state.snapTolerance/Math.max(state.zoom,1e-9);
 
 // Cache and deduplicate vertices by a tolerance-aware spatial hash.
 export function vertexData(source=state.lines,includeBoundary=true){
-  const cache=vertexCaches[Number(includeBoundary)],paper=state.papers,settings=state.paperSettings;
-  if(cache.source===source&&cache.paper===paper&&cache.settings===settings)return cache.vertices;
-  const original=source;source=visibleLines(source);
+  return recent(vertexCaches,source,includeBoundary,()=>computeVertices(source,includeBoundary));
+}
+function computeVertices(source,includeBoundary){
+  const context=lineContext(source);source=context.lines;
   const points=[], buckets=new Map(), step=EPS;
   const key=(x,y)=>x+','+y;
   function insert(p,kind){
@@ -28,39 +60,37 @@ export function vertexData(source=state.lines,includeBoundary=true){
     if(!buckets.has(k))buckets.set(k,[]);
     buckets.get(k).push(v);points.push(v);
   }
-  const edges=includeBoundary?visibleBoundary():[];
+  const edges=includeBoundary?context.edges:[];
   for(const l of edges)insert(l.a,'corner');
   // Real finite paper edges intersect real finite creases. Derive these
   // points, never store them as persistent vertices or imaginary extensions.
-  const box=l=>({l,x0:Math.min(l.a.x,l.b.x),x1:Math.max(l.a.x,l.b.x),y0:Math.min(l.a.y,l.b.y),y1:Math.max(l.a.y,l.b.y)});
-  const edgeBoxes=edges.map(box);
-  const creaseBoxes=source.map(box);
-  for(const a of creaseBoxes)for(const b of edgeBoxes){
-   if(a.x1<b.x0-EPS||b.x1<a.x0-EPS||a.y1<b.y0-EPS||b.y1<a.y0-EPS)continue;
-   const p=intersection(a.l,b.l);
+  if(includeBoundary)for(let i=0;i<source.length;i++)for(const j of context.edgeIndex.query(context.index.boxes[i],EPS)){
+   const a=source[i],b=edges[j],p=intersection(a,b);
    if(p){insert(p,'boundary-intersection');continue;}
-   // Collinear overlap has no unique crossing; only its real end
-   // contacts count, not arbitrary points along the shared segment.
-   for(const q of [a.l.a,a.l.b])if(lineDist(q,b.l)<=EPS)insert(q,'boundary-intersection');
+   // Collinear overlap has no unique crossing; only its real end contacts.
+   for(const q of [a.a,a.b])if(lineDist(q,b)<=EPS)insert(q,'boundary-intersection');
   }
   for(const l of source){insert(l.a,'endpoint');insert(l.b,'endpoint');}
   // A bounding box sweep skips pairs that cannot intersect.
-  const boxes=creaseBoxes.sort((a,b)=>a.x0-b.x0);
-  for(let i=0;i<boxes.length;i++){
-    const a=boxes[i];
-    for(let j=i+1;j<boxes.length&&boxes[j].x0<=a.x1+EPS;j++){
-      const b=boxes[j];
-      if(b.y0>a.y1+EPS||a.y0>b.y1+EPS)continue;
-      const p=intersection(a.l,b.l);if(p)insert(p,'intersection');
+  // Preserve the old x-sweep order (including exact ties) so coincident
+  // candidates keep their original identity; the tree prunes both axes.
+  const sorted=source.map((l,i)=>({l,i,box:context.index.boxes[i]})).sort((a,b)=>a.box.x0-b.box.x0);
+  const index=buildSpatialIndex(sorted,x=>x.box);
+  for(let i=0;i<sorted.length;i++){
+    for(const j of index.query(index.boxes[i],EPS)){
+      if(j<=i)continue;
+      const p=intersection(sorted[i].l,sorted[j].l);if(p)insert(p,'intersection');
     }
   }
-  Object.assign(cache,{source:original,paper,settings,vertices:points});return points;
+  return points;
 }
 export function nearestLine(raw,includeBoundary=false){
   let best=12/Math.max(state.zoom,1e-9),index=-1;
-  const entries=visibleLineEntries(),edges=includeBoundary?visibleBoundary():[];
+  const c=lineContext(),box=around(raw,best);
   let target=null;
-  for(const e of [...entries,...edges.map((line,i)=>({line,index:state.lines.length+i}))]){
+  const entries=c.index.query(box,EPS).map(i=>c.entries[i]);
+  if(includeBoundary)for(const i of c.edgeIndex.query(box,EPS))entries.push({line:c.edges[i],index:state.lines.length+i});
+  for(const e of entries){
    const d=lineDist(raw,e.line);if(d<best){best=d;index=e.index;target=e.line;}
   }
   return index<0?null:{index,line:state.lines[index]||target};
@@ -98,23 +128,32 @@ function gridPoint(raw){
 }
 const inGrid=p=>domainContains(p,currentGridDomains());
 function gridCrossings(l,p,radius){return domainCrossings(l,p,radius,currentGridDomains(),state.grid);}
-export function snapOnLineInfo(raw,l){
+export function snapOnLineInfo(raw,l,{featuresOnly=false,exclude=null}={}){
   const p=project(raw,l);
   if(!state.snap)return {p,kind:'free'};
   const radius=snapRadius(),cs=[];
   if(state.snapVertices){
-    for(const v of vertexData()){
+    for(const v of verticesNear(state.lines,p,radius+EPS)){
       if(dist(v.p,p)<=radius+EPS&&lineDist(v.p,l)<EPS)cs.push(candidate(project(v.p,l),v.kind));
     }
   }
   if(state.snapLines){
-    for(const m of [...visibleLines(),...visibleBoundary()]){
+    const c=lineContext(),pad=(Math.max(c.index.maxSpan,c.edgeIndex.maxSpan)+dist(l.a,l.b))*2e-8+EPS;
+    for(const m of linesNear(state.lines,p,radius+pad)){
       const q=intersection(l,m);
-      if(q&&dist(q,p)<=radius+EPS)cs.push({...candidate(project(q,l),m.type==='B'||l.type==='B'?'boundary-intersection':'intersection'),fromLine:true});
+      if(q&&dist(q,p)<=radius+EPS)cs.push({...candidate(project(q,l),m.type==='B'||l.type==='B'?'boundary-intersection':'intersection'),fromLine:true,...(featuresOnly?{targetLine:m}:{})});
     }
   }
-  if(state.snapGrid)cs.push(...gridCrossings(l,p,radius));
-  return preferred(p,cs,radius)||{p,kind:'guide'};
+  if(gridSnapEnabled())cs.push(...gridCrossings(l,p,radius));
+  const acceptable=c=>!exclude||dist(c.p,exclude)>EPS;
+  const exact=preferred(p,cs.filter(acceptable),radius);
+  if(exact)return exact;
+  if(!featuresOnly)return {p,kind:'guide'};
+  if(gridSnapEnabled()&&state.gridAlways&&inGrid(p)){
+   const candidates=nearbyDomainCrossings(l,p,currentGridDomains(),state.grid).filter(acceptable);
+   const near=nearest(p,candidates,Infinity);if(near)return near;
+  }
+  return {p:null,kind:'unavailable'};
 }
 // Grab an exact feature rather than a free midpoint between grid points.
 // Snapping an arbitrary midpoint to the lattice shifts the real endpoints.
@@ -123,31 +162,31 @@ export function translationAnchor(raw,l){
   if(!state.snap)return p;
   const candidates=[candidate(l.a,'endpoint'),candidate(l.b,'endpoint')];
   if(state.snapVertices)for(const v of vertexData())if(v.kind==='boundary-intersection'&&lineDist(v.p,l)<=EPS)candidates.push(candidate(project(v.p,l),v.kind));
-  if(state.snapGrid){
+  if(gridSnapEnabled()){
     for(const c of gridCrossings(l,p,dist(l.a,l.b)+EPS)){
       const g=gridPoint(c.p);if(g&&dist(c.p,g.p)<=EPS)candidates.push(c);
     }
   }
   return nearest(p,candidates,Infinity).p;
 }
-export function snapPointInfo(raw,{source=state.lines,preferGrid=false}={}){
+export function snapPointInfo(raw,{source=state.lines,preferGrid=false,featuresOnly=false}={}){
   const area=workPaper(state.allowOutside);
   if(!state.snap)return {p:bound(raw,area),kind:'free'};
   const radius=snapRadius(),cs=[],projections=[];
   if(state.snapVertices){
-    const v=nearest(raw,vertexData(source).filter(v=>inside(v.p,area)),radius);
+    const v=nearest(raw,verticesNear(source,raw,radius).filter(v=>inside(v.p,area)),radius);
     // A very close real vertex takes precedence over the grid.
     if(state.snapPriority==='balanced'&&v&&dist(raw,v.p)<=Math.min(radius,5/state.zoom))return v;
     if(v)cs.push(v);
   }
-  const grid=state.snapGrid?gridPoint(raw):null;
+  const grid=gridSnapEnabled()?gridPoint(raw):null;
   if(grid)cs.push(grid);
   if(state.snapLines){
-    for(const l of [...visibleLines(source),...visibleBoundary()]){
+    for(const l of linesNear(source,raw,radius)){
       const p=project(raw,l);
       if(dist(raw,p)>radius||!inside(p,area))continue;
-      projections.push({...candidate(p,'line'),targetLine:l});
-      if(state.snapGrid)cs.push(...gridCrossings(l,p,radius).map(c=>({...c,targetLine:l})));
+      if(!featuresOnly)projections.push({...candidate(p,'line'),targetLine:l});
+      if(gridSnapEnabled())cs.push(...gridCrossings(l,p,radius).map(c=>({...c,targetLine:l})));
     }
   }
   if(state.snapPriority!=='balanced'){
@@ -162,18 +201,42 @@ export function snapPointInfo(raw,{source=state.lines,preferGrid=false}={}){
   if(projection)return projection;
   // Preserve V2.0 grid workflow: when grid snapping is enabled,
   // even a tap far from a grid point goes to the nearest grid point.
-  return grid&&state.gridAlways&&inGrid(raw)?grid:{p:bound(raw,area),kind:'free'};
+  return grid&&state.gridAlways&&inGrid(raw)?grid:featuresOnly?{p:null,kind:'unavailable'}:{p:bound(raw,area),kind:'free'};
 }
-// Angle snap applies only to the second point of a two-point crease.
+// Two-point drawing accepts only concrete features while snap is enabled.
+// Other construction tools retain their original guide/projection behavior.
+// A directly targeted real vertex takes precedence over the angle increment.
 export function snapDrawPoint(raw,origin){
- if(!state.snap||!state.angleSnap||!origin)return snapPoint(raw);
+ const use=result=>{state.snapTarget=result.p?result:null;return result.p;};
+ if(!state.snap||!state.angleSnap||!origin)return use(snapPointInfo(raw,{featuresOnly:true}));
+ const area=workPaper(state.allowOutside),radius=snapRadius();
+ if(state.snapVertices){
+  const vertex=nearest(raw,verticesNear(state.lines,raw,radius).filter(v=>inside(v.p,area)),radius);
+  if(vertex)return use(vertex);
+ }
+ if(dist(raw,origin)<EPS)return use({p:origin,kind:'free'});
  const step=state.angleStep*Math.PI/180,d=sub(raw,origin);
- if(dist(raw,origin)<EPS)return snapPoint(raw);
  const angle=Math.round(Math.atan2(d.y,d.x)/step)*step;
- const ray=clip(origin,pt(Math.cos(angle),Math.sin(angle)),true,state.attribute,workPaper(state.allowOutside));
- const result=ray?snapOnLineInfo(raw,ray):{p:origin,kind:'guide'};
- state.snapTarget={...result,kind:result.kind==='guide'?'angle':result.kind,angle:((Math.round(angle*180/Math.PI*10)/10)%360+360)%360};
- return result.p;
+ const ray=clip(origin,pt(Math.cos(angle),Math.sin(angle)),true,state.attribute,area);
+ if(!ray)return use({p:null,kind:'unavailable'});
+ // A real segment directly hit by the pointer is a deliberate length
+ // reference: use its finite intersection with the angular ray, not the
+ // arbitrary orthogonal projection onto that segment or the ray.
+ let hit=null;
+ if(state.snapLines){
+  const reach=Math.min(radius,8/Math.max(state.zoom,1e-9));
+  for(const l of linesNear(state.lines,raw,reach)){
+   const distance=lineDist(raw,l);
+   if(distance>reach)continue;
+   const q=intersection(ray,l);
+   if(!q||dist(q,origin)<=EPS)continue;
+   const p=project(q,ray),error=dist(raw,p);
+   if(!hit||distance<hit.distance-EPS||Math.abs(distance-hit.distance)<=EPS&&error<hit.error-EPS)
+    hit={p,kind:l.type==='B'?'boundary-intersection':'intersection',targetLine:l,distance,error};
+  }
+ }
+ const result=hit?{p:hit.p,kind:hit.kind,targetLine:hit.targetLine}:snapOnLineInfo(raw,ray,{featuresOnly:true,exclude:origin});
+ return use({...result,angle:((Math.round(angle*180/Math.PI*10)/10)%360+360)%360});
 }
 export function snapPoint(raw,options){
   const result=snapPointInfo(raw,options);state.snapTarget=result;return result.p;
@@ -232,7 +295,7 @@ export function translationSnap(context,rawOffset){
   let offset=rawOffset,snap={p:desired,kind:'free'};
   if(!state.snap||!inside(desired,workPaper(state.allowOutside)))return {offset,snap};
   const radius=snapRadius();
-  const grid=state.snapGrid?gridPoint(desired):null;
+  const grid=gridSnapEnabled()?gridPoint(desired):null;
   const gridActive=!!grid&&(state.gridAlways&&inGrid(desired)||dist(grid.p,desired)<=radius);
   if(gridActive){offset=sub(grid.p,anchor);snap=grid;}
   if(!state.snapLines&&!state.snapVertices)return {offset,snap};
