@@ -1,24 +1,24 @@
-import {lineIndex} from './spatial-index.js?v=2.7.9';
-import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines} from './state.js?v=2.7.9';
-import * as g from './geometry.js?v=2.7.9';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.7.9';
-import {isMultiTool} from './multidivision.js?v=2.7.9';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.7.9';
-import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.7.9';
-import * as v from './view.js?v=2.7.9';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.7.9';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.7.9';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.7.9';
-import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.7.9';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.7.9';
+import {lineIndex} from './spatial-index.js?v=2.7.10';
+import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines,visibleBoundary} from './state.js?v=2.7.10';
+import * as g from './geometry.js?v=2.7.10';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.7.10';
+import {isMultiTool} from './multidivision.js?v=2.7.10';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.7.10';
+import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.7.10';
+import * as v from './view.js?v=2.7.10';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.7.10';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.7.10';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.7.10';
+import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.7.10';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.7.10';
 const workArea=()=>g.workPaper(state.allowOutside);
 const inside=p=>g.inside(p,workArea());
 const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
 const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.7.9';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.7.9';
-import {nearestDomainAxis} from './paper-grid.js?v=2.7.9';
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.7.10';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.7.10';
+import {nearestDomainAxis} from './paper-grid.js?v=2.7.10';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -134,7 +134,7 @@ function finishGeometry(next,selection=[],msg='作図しました',{overwrite=fa
   if(!r.ok)return reject(r);
   next=r.lines;changed=r.changed;selection=r.selection;overwrittenCount=r.overwrittenCount;
  }
- const result=prepareGeometryEdit(next,changed,{autoSplit:state.autoSplit,selection});
+ const result=prepareGeometryEdit(next,changed,{autoSplit:state.autoSplit,selection,boundaryEdges:visibleBoundary()});
  if(!result.ok)return reject(result);
  if(overwrittenCount&&samePattern(state.lines,result.lines)){
   state.pending=null;v.clearPreview();v.render();status('同じ線分のため変更はありません');
@@ -153,8 +153,8 @@ function addOne(l){
 }
 // Explicit intersection splitting includes the paper outline, but the
 // outline itself remains independent from the stored crease segments.
-const paperSplitParams=(l,i)=>splitParams(l,[...state.lines,...g.boundary()],i);
-function splitAtAllIntersections(){return g.splitAll(state.lines,undefined,g.boundary());}
+const paperSplitParams=(l,i)=>splitParams(l,[...state.lines,...visibleBoundary()],i);
+function splitAtAllIntersections(){return g.splitAll(state.lines,undefined,visibleBoundary());}
 function divideAt(s,points){const original=state.lines[s.index];const parts=segments(original,points);if(parts.length<=1){status('分割可能な位置がありません');return;}const next=[...state.lines];next.splice(s.index,1,...parts);finish(next,[],parts.length+'本に分割しました');}
 function count(id,min,max,fallback){const n=Math.max(min,Math.min(max,Math.round(Number($(id).value)||fallback)));$(id).value=n;return n;}
 function rangeParams(l,a,b){const n=count('divideCount',2,128,3),x=g.param(a,l),y=g.param(b,l);return Array.from({length:n+1},(_,i)=>Math.min(x,y)+Math.abs(y-x)*i/n);}
@@ -212,7 +212,7 @@ function placement(s,spec,autoSplit=false){
  const source=spec.kind==='mirror'?s.source.map((l,i)=>({l,index:s.indices[i]})).sort((a,b)=>a.index-b.index).map(x=>x.l):s.source;
  const result=transformLines(source,{...spec,allowOutside:state.allowOutside});
  if(!result.ok)return {result,plan:result};
- const options={move:isMoving(),overwrite:!!$('editOverwrite')?.checked,autoSplit,allowOutside:state.allowOutside};
+ const options={move:isMoving(),overwrite:!!$('editOverwrite')?.checked,autoSplit,allowOutside:state.allowOutside,boundaryEdges:visibleBoundary()};
  const plan=spec.kind==='mirror'?planMirrorPlacement(state.lines,result.lines,options):planPlacement(state.lines,s.indices,result.lines,options);
  return {result,plan:plan.ok&&!canChangeLines(plan.lines)?{ok:false,reason:'protected'}:plan};
 }
@@ -501,7 +501,7 @@ function nearestMergePoint(raw){
  }
  if(!hit)return null;
  if(mergePointCache?.source===state.lines&&mergePointCache.p===hit)return mergePointCache;
- mergePointCache={source:state.lines,p:hit,result:inspectMergePoint(state.lines,hit)};
+ mergePointCache={source:state.lines,p:hit,result:inspectMergePoint(state.lines,hit,{protectedEdges:visibleBoundary()})};
  return mergePointCache;
 }
 function finishMerge(result,continuePoint=false,all=false){
@@ -543,7 +543,7 @@ export function beginVertexDrag(raw){
 }
 function vertexPlacement(context,raw,autoSplit){
  const p=snapPoint(add(raw,context.grabOffset),{source:context.targets});
- return {p,result:planVertexMove(context,p,{allowOutside:state.allowOutside,autoSplit})};
+ return {p,result:planVertexMove(context,p,{allowOutside:state.allowOutside,autoSplit,boundaryEdges:visibleBoundary()})};
 }
 export function previewVertexDrag(context,raw){
  v.clearPreview();
@@ -562,7 +562,7 @@ function clickMergePoint(raw){
  const hit=nearestMergePoint(raw);
  if(!hit){status(mergeErrors.missing);return;}
  if(!hit.result.ok){status(mergeErrors[hit.result.reason]);return;}
- finishMerge(mergeAtPoint(state.lines,hit.p),true);
+ finishMerge(mergeAtPoint(state.lines,hit.p,{protectedEdges:visibleBoundary()}),true);
 }
 function previewMergePoint(raw){
  const hit=nearestMergePoint(raw);
@@ -684,8 +684,8 @@ function applySelection(hits,description){
 
 }
 export function edit(action){
- if(action==='mergeSelected'){finishMerge(mergeSelectedLines(state.lines,state.selected));return;}
- if(action==='mergeAll'){finishMerge(mergeSelectedLines(state.lines,state.lines.map((_,i)=>i).filter(selectableLine),{protectedEdges:g.boundary()}),false,true);return;}
+ if(action==='mergeSelected'){finishMerge(mergeSelectedLines(state.lines,state.selected,{protectedEdges:visibleBoundary()}));return;}
+ if(action==='mergeAll'){finishMerge(mergeSelectedLines(state.lines,state.lines.map((_,i)=>i).filter(selectableLine),{protectedEdges:visibleBoundary()}),false,true);return;}
  if(ops.includes(action)){startOperation(action);return;}
  resetPending();
  if(action==='all'||action==='none'){

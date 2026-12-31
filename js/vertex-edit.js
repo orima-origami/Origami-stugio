@@ -1,7 +1,7 @@
 // Vertex edits deform incident creases, never the paper outline.
 // Use geometric epsilon for incidence, not the screen-space hit radius.
-import {EPS,dist,lineDist,validWorkPoint,inside,workPaper,pt} from './geometry.js?v=2.7.9';
-import {prepareGeometryEdit} from './topology.js?v=2.7.9';
+import {EPS,dist,lineDist,validWorkPoint,inside,workPaper,pt} from './geometry.js?v=2.7.10';
+import {prepareGeometryEdit} from './topology.js?v=2.7.10';
 
 export function inspectVertex(source,origin){
  if(!validWorkPoint(origin))return {ok:false,reason:'missing'};
@@ -24,7 +24,7 @@ export function inspectVertex(source,origin){
  return {ok:true,origin:pt(origin.x,origin.y),ends,source,targets:source.filter((_,i)=>!indices.has(i))};
 }
 
-export function planVertexMove(context,target,{allowOutside=false,autoSplit=false,paper=workPaper(allowOutside)}={}){
+export function planVertexMove(context,target,{allowOutside=false,autoSplit=false,paper=workPaper(allowOutside),boundaryEdges=[]}={}){
  if(!context?.ok)return {ok:false,reason:context?.reason||'missing'};
  if(!validWorkPoint(target)||!inside(target,paper))return {ok:false,reason:'outside'};
  if(dist(context.origin,target)<=EPS)return {ok:false,reason:'noop'};
@@ -34,7 +34,7 @@ export function planVertexMove(context,target,{allowOutside=false,autoSplit=fals
   if(dist(l.a,l.b)<=EPS)return {ok:false,reason:'collapse'};
   lines[index]=l;changed.push(index);previewLines.push(l);
  }
- const result=prepareGeometryEdit(lines,changed,{autoSplit,selection:[]});
+ const result=prepareGeometryEdit(lines,changed,{autoSplit,selection:[],boundaryEdges});
  if(!result.ok)return {...result,reason:'conflict',previewLines};
  return {...result,previewLines};
 }

@@ -1,9 +1,9 @@
 // Incremental intersection splitting and overlap checks.
 // Only pairs involving a newly created or geometrically changed line are
 // considered. Unrelated old intersections retain their original structure.
-import {EPS,dist,sub,cross,unit,dot,intersection,lineDist,param,segments,line,lerp,clamp,sameLine} from './geometry.js?v=2.7.9';
+import {EPS,dist,sub,cross,unit,dot,intersection,lineDist,param,segments,line,lerp,clamp,sameLine} from './geometry.js?v=2.7.10';
 
-import {buildSpatialIndex,lineBox,pointBuckets,boxesTouch} from './spatial-index.js?v=2.7.9';
+import {buildSpatialIndex,lineBox,pointBuckets,boxesTouch} from './spatial-index.js?v=2.7.10';
 // Length of the common collinear interval. Merely sharing an endpoint is OK.
 export function overlapLength(a,b){
  const direction=unit(sub(a.b,a.a));
@@ -74,15 +74,50 @@ export function samePattern(a,b){
  return true;
 }
 
-export function prepareGeometryEdit(lines,changedIndices,{autoSplit=false,selection=[]}={}){
+// A paper outline is a finite geometric target, not a crease to overwrite
+// or a polygon to subdivide. Only the crease acquires a split.
+function addCut(l,p,cuts){
+ if(!p||lineDist(p,l)>EPS)return;
+ const t=param(p,l);if(t>0&&t<1)cuts.push(t);
+}
+function boundaryCuts(l,index,cuts){
+ for(const i of index.query(lineBox(l),EPS)){
+  const edge=index.lines[i];
+  addCut(l,intersection(l,edge),cuts);
+  addCut(l,edge.a,cuts);addCut(l,edge.b,cuts);
+ }
+}
+function edgeIndex(edges){return {lines:edges,query:buildSpatialIndex(edges).query};}
+function withCuts(lines,cuts,selected=new Set()){
+ const result=[],nextSelection=[];
+ for(let i=0;i<lines.length;i++){
+  const l=lines[i],parts=cuts[i].length?segments(l,cuts[i]):[l];
+  for(const part of parts.length===1?[l]:parts){
+   if(selected.has(i))nextSelection.push(result.length);
+   result.push(part);
+  }
+ }
+ const splitCount=result.length-lines.length;
+ return {ok:true,lines:splitCount?result:lines,selection:nextSelection,splitCount};
+}
+// For a paper edit: new/changed creases meet every visible edge; unchanged
+// creases meet only new/changed edges. Historical intersections stay intact.
+export function splitBoundaryIntersections(lines,changedIndices,boundaryEdges,newEdges=[]){
+ const changed=new Set(changedIndices),all=edgeIndex(boundaryEdges),added=edgeIndex(newEdges);
+ const cuts=lines.map((l,i)=>{const ts=[];boundaryCuts(l,changed.has(i)?all:added,ts);return ts;});
+ return withCuts(lines,cuts).lines;
+}
+export function prepareGeometryEdit(lines,changedIndices,{autoSplit=false,selection=[],boundaryEdges=[]}={}){
  const changed=new Set(changedIndices), selected=new Set(selection);
  // For an ordinary single-stroke edit, a linear broad phase is cheaper
  // than rebuilding a whole tree. Batch edits use the two-axis index.
  const boxes=lines.map(lineBox),index=changed.size>4?buildSpatialIndex(lines):null, cuts=lines.map(()=>[]);
+ const edges=autoSplit?edgeIndex(boundaryEdges):null;
  const near=i=>index?index.query(boxes[i],EPS):boxes.flatMap((b,j)=>boxesTouch(boxes[i],b,EPS)?[j]:[]);
  for(const i of changed){
   const a=lines[i];
   if(!a)continue;
+  if(edges)boundaryCuts(a,edges,cuts[i]);
   for(const j of near(i)){
    if(i===j||(changed.has(j)&&j<i))continue;
    const b=lines[j];
@@ -90,26 +125,13 @@ export function prepareGeometryEdit(lines,changedIndices,{autoSplit=false,select
     return {ok:false,conflict:[i,j],differentType:a.type!==b.type};
    }
    if(!autoSplit)continue;
-   const addCut=(p,k)=>{
-    if(!p||lineDist(p,lines[k])>EPS)return;
-    const t=param(p,lines[k]);
-    if(t>0&&t<1)cuts[k].push(t);
-   };
    const p=intersection(a,b);
-   addCut(p,i);addCut(p,j);
+   addCut(a,p,cuts[i]);addCut(b,p,cuts[j]);
    // Endpoint-on-interior contacts (including T intersections).
-   addCut(b.a,i);addCut(b.b,i);
-   addCut(a.a,j);addCut(a.b,j);
+   addCut(a,b.a,cuts[i]);addCut(a,b.b,cuts[i]);
+   addCut(b,a.a,cuts[j]);addCut(b,a.b,cuts[j]);
   }
  }
  if(!autoSplit)return {ok:true,lines,selection:[...selected],splitCount:0};
- const result=[],nextSelection=[];
- for(let i=0;i<lines.length;i++){
-  const l=lines[i],parts=cuts[i].length?segments(l,cuts[i]):[l];
-  for(const part of parts){
-   if(selected.has(i))nextSelection.push(result.length);
-   result.push(part);
-  }
- }
- return {ok:true,lines:result,selection:nextSelection,splitCount:result.length-lines.length};
+ return withCuts(lines,cuts,selected);
 }

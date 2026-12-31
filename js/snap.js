@@ -1,11 +1,11 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state,gridSnapEnabled,currentGridDomains,visibleLines,visibleLineEntries,visibleBoundary,visiblePoint} from './state.js?v=2.7.9';
-import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper,clip} from './geometry.js?v=2.7.9';
+import {state,gridSnapEnabled,currentGridDomains,visibleLines,visibleLineEntries,visibleBoundary,visiblePoint} from './state.js?v=2.7.10';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper,clip} from './geometry.js?v=2.7.10';
 
-import {nearestDomainPoint,domainCrossings,domainContains,domainsAt,nearbyDomainCrossings} from './paper-grid.js?v=2.7.9';
+import {nearestDomainPoint,domainCrossings,domainContains,domainsAt,nearbyDomainCrossings} from './paper-grid.js?v=2.7.10';
 
-import {buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.7.9';
+import {buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.7.10';
 
 // Keep a few recent immutable sources, including the active drag targets.
 // A settings or paper change must invalidate even unchanged crease arrays.
@@ -62,6 +62,7 @@ function computeVertices(source,includeBoundary){
   }
   const edges=includeBoundary?context.edges:[];
   for(const l of edges)insert(l.a,'corner');
+  for(const l of source){insert(l.a,'endpoint');insert(l.b,'endpoint');}
   // Real finite paper edges intersect real finite creases. Derive these
   // points, never store them as persistent vertices or imaginary extensions.
   if(includeBoundary)for(let i=0;i<source.length;i++)for(const j of context.edgeIndex.query(context.index.boxes[i],EPS)){
@@ -70,7 +71,6 @@ function computeVertices(source,includeBoundary){
    // Collinear overlap has no unique crossing; only its real end contacts.
    for(const q of [a.a,a.b])if(lineDist(q,b)<=EPS)insert(q,'boundary-intersection');
   }
-  for(const l of source){insert(l.a,'endpoint');insert(l.b,'endpoint');}
   // A bounding box sweep skips pairs that cannot intersect.
   // Preserve the old x-sweep order (including exact ties) so coincident
   // candidates keep their original identity; the tree prunes both axes.

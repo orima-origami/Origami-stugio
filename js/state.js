@@ -1,7 +1,9 @@
-import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.7.9';
-import {getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine} from './geometry.js?v=2.7.9';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.7.9';
-import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.7.9';
+import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.7.10';
+import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine} from './geometry.js?v=2.7.10';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.7.10';
+import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.7.10';
+import {splitBoundaryIntersections} from './topology.js?v=2.7.10';
+import {pointBuckets} from './spatial-index.js?v=2.7.10';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.
@@ -98,6 +100,18 @@ export function replaceDocument(papers,lines=state.lines,index=state.activePaper
  if(!nextGrids)return false;
  const prior=state.paperSettings,nextSettings=normalizePaperSettings(settings??(normalized.length===state.papers.length?prior:undefined),normalized);
  if(!nextSettings)return false;
+ // Only edits involving changed geometry introduce new boundary splits.
+ if(state.autoSplit&&!samePapers(normalized,state.papers)){
+  const oldEdges=visibleBoundary(),edges=normalized.flatMap((p,i)=>nextSettings[i].visible?boundary(p):[]);
+  const added=edges.filter(e=>!oldEdges.some(old=>sameLine(e,old)));
+  const changed=[];
+  if(lines!==state.lines){
+   const previous=pointBuckets(EPS);
+   state.lines.forEach((l,i)=>{previous.add(l.a,i);previous.add(l.b,i);});
+   lines.forEach((l,i)=>{if(!previous.near(l.a).some(j=>l.type===state.lines[j].type&&sameLine(l,state.lines[j])))changed.push(i);});
+  }
+  lines=splitBoundaryIntersections(lines,changed,edges,added);
+ }
  // Protected sheets must stay physically unchanged, as must their material.
  if(!protectedMaterialUnchanged(state.lines,lines,state.papers,prior))return false;
  for(let i=0;i<prior.length;i++)if(!paperEditable(i)){

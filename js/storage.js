@@ -1,15 +1,15 @@
-import {workspacePreferences} from './workspace-ui.js?v=2.7.9';
+import {workspacePreferences} from './workspace-ui.js?v=2.7.10';
 // Compatible with V1.3–1.8 localStorage and V1.8 JSON backup.
-import {state,clearAnalysis,copy,restorePaperGrids,restorePaperSettings} from './state.js?v=2.7.9';
-import {SIZE,EPS,inside,bound,dist,normalizePaper,normalizePapers,setPapers,paperBounds,isDefaultPaper,validWorkPoint,contentBounds,pt} from './geometry.js?v=2.7.9';
-import {$,status,defaultRangeMode} from './ui.js?v=2.7.9';
-import {el,svgLine,colors,drawGrid,render,fit,clearPreview,renderMultiOptions,renderRangeOptions,renderQuickSettings,renderGridControls,paperPoints,renderWorkspaceSettings,resizeCanvas} from './view.js?v=2.7.9';
-import {normalizeParts} from './multidivision.js?v=2.7.9';
-import {inputStatus} from './input.js?v=2.7.9';
-import {resumeAfterReset} from './tools.js?v=2.7.9';
-import {normalizePaperSettings,defaultPaperSettings,samePaperSettings} from './paper-settings.js?v=2.7.9';
-import {normalizePaperGrids,defaultPaperGrids,sameGridSets,MAX_GRID_DIVISION} from './paper-grid.js?v=2.7.9';
-import {readExchange,makeCP,makeFOLD,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.9';
+import {state,clearAnalysis,copy,restorePaperGrids,restorePaperSettings} from './state.js?v=2.7.10';
+import {SIZE,EPS,inside,bound,dist,normalizePaper,normalizePapers,setPapers,paperBounds,isDefaultPaper,validWorkPoint,contentBounds,pt} from './geometry.js?v=2.7.10';
+import {$,status,defaultRangeMode} from './ui.js?v=2.7.10';
+import {el,svgLine,colors,drawGrid,render,fit,clearPreview,renderMultiOptions,renderRangeOptions,renderQuickSettings,renderGridControls,paperPoints,renderWorkspaceSettings,resizeCanvas} from './view.js?v=2.7.10';
+import {normalizeParts} from './multidivision.js?v=2.7.10';
+import {inputStatus} from './input.js?v=2.7.10';
+import {resumeAfterReset} from './tools.js?v=2.7.10';
+import {normalizePaperSettings,defaultPaperSettings,samePaperSettings} from './paper-settings.js?v=2.7.10';
+import {normalizePaperGrids,defaultPaperGrids,sameGridSets,MAX_GRID_DIVISION} from './paper-grid.js?v=2.7.10';
+import {readExchange,makeCP,makeFOLD,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.7.10';
 export const KEYS={projects:'origami_projects_v1',draft:'origami_autosave_v1',measure:'origami_measure_settings_v1',input:'origami_input_v2'};
 function read(key,fallback){try{const raw=localStorage.getItem(key);return raw===null?fallback:JSON.parse(raw);}catch(e){console.warn(e);return fallback;}}
 function writeJSON(key,json,quiet=false){try{localStorage.setItem(key,json);return true;}catch(e){if(!quiet)status('保存できません。ブラウザ設定・空き容量を確認してください');return false;}}
