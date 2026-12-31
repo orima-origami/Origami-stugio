@@ -264,3 +264,12 @@ html[lang=en] .section select{max-width:100%}
 html[lang=en] #currentToolStatus{white-space:normal}
 html[lang=en] .menu{min-width:205px}
 @media(max-width:600px){#languageSelect{min-height:40px;max-width:98px;font-size:12px}}
+
+/* V2.8.1: CJK labels may wrap just like English; keep fixed-size controls stable. */
+html[lang^="zh"] .sub button,html[lang=ko] .sub button,
+html[lang^="zh"] .section button,html[lang=ko] .section button,
+html[lang^="zh"] .section label,html[lang=ko] .section label{overflow-wrap:anywhere;white-space:normal}
+html[lang^="zh"] .section select,html[lang=ko] .section select{max-width:100%}
+html[lang^="zh"] #currentToolStatus,html[lang=ko] #currentToolStatus{white-space:normal}
+html[lang^="zh"] .menu button,html[lang=ko] .menu button{white-space:normal;overflow-wrap:anywhere}
+#languageSelect:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
