@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.7.7"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.7.8"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.7.7</span><span id="projectName">無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.7.8</span><span id="projectName">無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示" aria-controls="tools" aria-expanded="true" title="ツールパネル">☰</button>
   <button id="singleSelect" data-tool="select" aria-pressed="false" title="線分を1本選択">単一選択</button>
@@ -34,9 +34,9 @@
   <label id="gridExtendQuick" class="precisionCheck" title="グリッドを用紙全体に延長"><input id="gridExtended" type="checkbox">全体に延長</label>
  </div>
  <div class="precisionDivision" role="group" aria-label="共通グリッド分割数">
-  <label for="division">共通分割</label><input id="division" type="number" min="1" max="128" step="1" value="16" inputmode="numeric">
+  <label for="division">共通分割</label><input id="division" type="number" min="1" max="256" step="1" value="16" inputmode="numeric">
   <button id="divisionHalf" title="分割数を半分にする（四捨五入）" aria-label="分割数を半分にする">÷2</button>
-  <input id="divisionSlider" type="range" min="1" max="128" step="1" value="16" aria-label="共通グリッド分割数">
+  <input id="divisionSlider" type="range" min="1" max="256" step="1" value="16" aria-label="共通グリッド分割数">
   <button id="divisionDouble" title="分割数を2倍にする" aria-label="分割数を2倍にする">×2</button>
  </div>
  <div class="precisionLoupe" role="group" aria-label="ドラッグ中の拡大ルーペ">
@@ -97,7 +97,7 @@
   <button id="unifyPaperGrid" hidden>選択用紙のグリッドを統一</button>
   <details class="paperDetails" open><summary>選択用紙の寸法・面積</summary><p id="paperDimensions" class="paperDimensions"></p><p id="paperArea" class="paperDimensions"></p><details><summary>各辺の長さ</summary><label class="check"><input type="checkbox" id="paperEdgeLabels">用紙上に辺番号・長さを表示</label><div id="paperEdgeLengths"></div></details></details>
   <details class="paperDetails"><summary>選択用紙のグリッド分割数</summary>
-   <p class="inputNote" id="paperDivisionInfo"></p><label for="paperDivision">個別分割数（1–128）</label><input id="paperDivision" type="number" min="1" max="128" step="1" value="16">
+   <p class="inputNote" id="paperDivisionInfo"></p><label for="paperDivision">個別分割数（1–256）</label><input id="paperDivision" type="number" min="1" max="256" step="1" value="16">
    <button id="paperDivisionApply">選択用紙に適用</button><button id="paperDivisionInherit">共通分割数に戻す</button>
   </details>
   <div id="paperRectOptions" hidden>
@@ -240,7 +240,7 @@
  <div class="dialogActions"><button id="exportCancel">キャンセル</button><button id="exportApply" class="primary" disabled>ファイル出力</button></div>
 </dialog>
 <script type="module">
-import('./js/main.js?v=2.7.7').catch(error => {
+import('./js/main.js?v=2.7.8').catch(error => {
   console.error('Origami Studio startup:', error);
   document.getElementById('status').textContent = '起動エラー：' + (error?.message || String(error));
 });
