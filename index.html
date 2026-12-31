@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.7.8"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.7.9"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.7.8</span><span id="projectName">無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.7.9</span><span id="projectName">無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示" aria-controls="tools" aria-expanded="true" title="ツールパネル">☰</button>
   <button id="singleSelect" data-tool="select" aria-pressed="false" title="線分を1本選択">単一選択</button>
@@ -34,10 +34,15 @@
   <label id="gridExtendQuick" class="precisionCheck" title="グリッドを用紙全体に延長"><input id="gridExtended" type="checkbox">全体に延長</label>
  </div>
  <div class="precisionDivision" role="group" aria-label="共通グリッド分割数">
-  <label for="division">共通分割</label><input id="division" type="number" min="1" max="256" step="1" value="16" inputmode="numeric">
-  <button id="divisionHalf" title="分割数を半分にする（四捨五入）" aria-label="分割数を半分にする">÷2</button>
+  <div class="divisionEntry"><label for="division">共通分割</label><input id="division" type="number" min="1" max="256" step="1" value="16" inputmode="numeric" title="分割数を直接入力"></div>
+  <div id="divisionWheel" role="spinbutton" tabindex="0" aria-label="共通グリッド分割数（上下にスライド）" aria-valuemin="1" aria-valuemax="256" aria-valuenow="16" title="上下にスワイプ、またはマウスホイールで変更" hidden>
+   <div id="divisionWheelTrack" aria-hidden="true"></div>
+  </div>
   <input id="divisionSlider" type="range" min="1" max="256" step="1" value="16" aria-label="共通グリッド分割数">
-  <button id="divisionDouble" title="分割数を2倍にする" aria-label="分割数を2倍にする">×2</button>
+  <div class="divisionSteps">
+   <button id="divisionDouble" title="分割数を2倍にする" aria-label="分割数を2倍にする">×2</button>
+   <button id="divisionHalf" title="分割数を半分にする（四捨五入）" aria-label="分割数を半分にする">÷2</button>
+  </div>
  </div>
  <div class="precisionLoupe" role="group" aria-label="ドラッグ中の拡大ルーペ">
   <label id="loupeQuick" class="precisionCheck" title="ドラッグ中の拡大ルーペの切替"><input type="checkbox" id="showLoupe" checked>ルーペ</label>
@@ -240,7 +245,7 @@
  <div class="dialogActions"><button id="exportCancel">キャンセル</button><button id="exportApply" class="primary" disabled>ファイル出力</button></div>
 </dialog>
 <script type="module">
-import('./js/main.js?v=2.7.8').catch(error => {
+import('./js/main.js?v=2.7.9').catch(error => {
   console.error('Origami Studio startup:', error);
   document.getElementById('status').textContent = '起動エラー：' + (error?.message || String(error));
 });
