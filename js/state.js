@@ -1,10 +1,10 @@
-import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.1';
-import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.1';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.1';
-import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.1';
-import {splitBoundaryIntersections} from './topology.js?v=2.9.1';
-import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.1';
-import {repairCandidates} from './repair.js?v=2.9.1';
+import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.2';
+import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.2';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.2';
+import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.2';
+import {splitBoundaryIntersections} from './topology.js?v=2.9.2';
+import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.2';
+import {repairCandidates} from './repair.js?v=2.9.2';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.
@@ -103,23 +103,23 @@ function repairIndex(){
  return repairIndexCache;
 }
 function allowedRepairVertex(d){return paperEditable(d.sheetIndex)&&(state.allowOutside||d.sheetIndex===state.activePaperIndex);}
-function nearestRepairDetail(p,radius,onlyViolations=false){
+function nearestRepairDetail(p,radius){
  const cache=repairIndex();if(!p||!cache)return null;
  let hit=null,best=radius;
  for(const i of cache.index.query(around(p,radius),EPS)){
   const detail=cache.report.details[i];
-  if(onlyViolations&&(!allowedRepairVertex(detail)||(detail.maekawa==='pass'&&detail.kawasaki==='pass')))continue;
+  if(!state.allowOutside&&detail.sheetIndex!==state.activePaperIndex)continue;
   const d=dist(p,detail.point);
   if(d<=best&&(!hit||d<best)){hit=detail;best=d;}
  }
  return hit;
 }
-// Deliberately tapping a visible violation marker is an explicit choice,
-// even if ordinary snapping is off; nearby unrelated points stay unchanged.
-export function repairOrigin(raw){return nearestRepairDetail(raw,Math.min(8,state.snapTolerance)/Math.max(state.zoom,1e-9),true)?.point??null;}
+// Pick any analyzed real vertex, not just marked violations. The caller
+// compares against all visible geometry vertices before confirming the point.
+export function repairOrigin(raw){return nearestRepairDetail(raw,12/Math.max(state.zoom,1e-9))?.point??null;}
 const emptyRepair=Object.freeze({reason:'inactive',candidates:Object.freeze([])});
 export function currentRepairPlan(){
- const origin=state.tool==='draw'&&state.pending?.points?.[0];
+ const origin=['draw','repair'].includes(state.tool)&&state.pending?.points?.[0];
  if(!origin||!state.repairSuggestions)return emptyRepair;
  const cache=repairIndex();if(!cache)return emptyRepair;
  if(repairPlanCache?.report===cache.report&&repairPlanCache.origin===origin&&repairPlanCache.settings===state.paperSettings&&repairPlanCache.active===state.activePaperIndex&&repairPlanCache.outside===state.allowOutside&&repairPlanCache.overwrite===state.overwriteLines)return repairPlanCache.plan;

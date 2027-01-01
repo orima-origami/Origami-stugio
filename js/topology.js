@@ -1,9 +1,9 @@
 // Incremental intersection splitting and overlap checks.
 // Only pairs involving a newly created or geometrically changed line are
 // considered. Unrelated old intersections retain their original structure.
-import {EPS,dist,sub,cross,unit,dot,intersection,lineDist,param,segments,line,lerp,clamp,sameLine} from './geometry.js?v=2.9.1';
+import {EPS,dist,sub,cross,unit,dot,intersection,lineDist,param,segments,line,lerp,clamp,sameLine} from './geometry.js?v=2.9.2';
 
-import {buildSpatialIndex,lineBox,pointBuckets,boxesTouch} from './spatial-index.js?v=2.9.1';
+import {buildSpatialIndex,lineBox,pointBuckets,boxesTouch} from './spatial-index.js?v=2.9.2';
 // Length of the common collinear interval. Merely sharing an endpoint is OK.
 export function overlapLength(a,b){
  const direction=unit(sub(a.b,a.a));

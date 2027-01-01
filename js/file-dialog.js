@@ -1,10 +1,10 @@
-import {setText,setLiteralText,getSourceText,localizedAlert} from './i18n.js?v=2.9.1';
+import {setText,setLiteralText,getSourceText,localizedAlert} from './i18n.js?v=2.9.2';
 // Preview/confirmation dialogs. No live geometry mutation before confirmation.
-import {$,status} from './ui.js?v=2.9.1';
-import {prepareCreaseImport,commitCreaseImport,projectData,download,exportName} from './storage.js?v=2.9.1';
-import {makeCP,makeFOLD,validateCPBoundary,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.9.1';
-import {exportTarget,imagePlan,imageSVG,pngBlob} from './image-export.js?v=2.9.1';
-import {SIZE,contentBounds} from './geometry.js?v=2.9.1';
+import {$,status} from './ui.js?v=2.9.2';
+import {prepareCreaseImport,commitCreaseImport,projectData,download,exportName} from './storage.js?v=2.9.2';
+import {makeCP,makeFOLD,validateCPBoundary,MAX_EXCHANGE_BYTES} from './exchange.js?v=2.9.2';
+import {exportTarget,imagePlan,imageSVG,pngBlob} from './image-export.js?v=2.9.2';
+import {SIZE,contentBounds} from './geometry.js?v=2.9.2';
 
 let importSession=null,importReadId=0,exportSession=null,exportBusy=false;
 const message=(id,text='')=>{setText($(id),text);};

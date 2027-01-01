@@ -773,4 +773,7 @@ CP {0#}行目の線種または座標が不正です	Invalid line type or coordi
 1本の追加・上書きだけで解消できる候補はありません。	No solution by adding or overwriting just one crease.
 違反解消案を表示します。描画で違反頂点を始点に指定してください。	Repair suggestions enabled. Choose a violating vertex as the start of a line.
 違反解消案を非表示にしました	Repair suggestions hidden
+交点・端点を指定してください	Choose an intersection or endpoint.
+交点・端点を選択しました	Vertex selected.
+候補を確定するには描画に切り替えて終点をタップしてください。	To apply a suggestion, switch to Draw and tap its endpoint.
 `;

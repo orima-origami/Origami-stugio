@@ -1,7 +1,7 @@
 // Exact single-crease local remedies. A solution at the chosen vertex
 // is NOT a proof of global flat-foldability or of the remote endpoint.
-import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.1';
-import {overlapLength} from './topology.js?v=2.9.1';
+import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.2';
+import {overlapLength} from './topology.js?v=2.9.2';
 const TAU=2*Math.PI;
 // A new ray in gap i splits it into x and gap(i)-x. Start the alternating
 // sum from the left bounding ray: sum = x + oppositeGapSum = pi.

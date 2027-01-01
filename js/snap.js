@@ -1,11 +1,11 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state,gridSnapEnabled,currentGridDomains,visibleLines,visibleLineEntries,visibleBoundary,visiblePoint} from './state.js?v=2.9.1';
-import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper,clip} from './geometry.js?v=2.9.1';
+import {state,gridSnapEnabled,currentGridDomains,visibleLines,visibleLineEntries,visibleBoundary,visiblePoint} from './state.js?v=2.9.2';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper,clip} from './geometry.js?v=2.9.2';
 
-import {nearestDomainPoint,domainCrossings,domainContains,domainsAt,nearbyDomainCrossings} from './paper-grid.js?v=2.9.1';
+import {nearestDomainPoint,domainCrossings,domainContains,domainsAt,nearbyDomainCrossings} from './paper-grid.js?v=2.9.2';
 
-import {buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.1';
+import {buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.2';
 
 // Keep a few recent immutable sources, including the active drag targets.
 // A settings or paper change must invalidate even unchanged crease arrays.
@@ -202,6 +202,14 @@ export function snapPointInfo(raw,{source=state.lines,preferGrid=false,featuresO
   // Preserve V2.0 grid workflow: when grid snapping is enabled,
   // even a tap far from a grid point goes to the nearest grid point.
   return grid&&state.gridAlways&&inGrid(raw)?grid:featuresOnly?{p:null,kind:'unavailable'}:{p:bound(raw,area),kind:'free'};
+}
+// A deliberate repair-vertex pick is independent of ordinary grid/snap
+// preferences. No arbitrary point along a crease is a vertex candidate.
+// Include real paper corners/edge intersections so they can report that
+// they are outside the interior-vertex theorem domain.
+export function repairVertexInfo(raw){
+ const radius=12/Math.max(state.zoom,1e-9),area=workPaper(state.allowOutside);
+ return nearest(raw,verticesNear(state.lines,raw,radius).filter(v=>inside(v.p,area)),radius);
 }
 // Two-point drawing accepts only concrete features while snap is enabled.
 // Other construction tools retain their original guide/projection behavior.

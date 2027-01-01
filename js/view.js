@@ -1,17 +1,17 @@
-import {analysisIssues,analysisRows} from './analysis.js?v=2.9.1';
-import {setText,setLiteralText,tr} from './i18n.js?v=2.9.1';
-import {loupeLayout} from './workspace-ui.js?v=2.9.1';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.9.1';
-import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines,currentRepairPlan} from './state.js?v=2.9.1';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.9.1';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.9.1';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.9.1';
-import {vertexData} from './snap.js?v=2.9.1';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.9.1';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.9.1';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.9.1';
-import {paperDimensions as measurePaper} from './paper-settings.js?v=2.9.1';
-import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.1';
+import {analysisIssues,analysisRows} from './analysis.js?v=2.9.2';
+import {setText,setLiteralText,tr} from './i18n.js?v=2.9.2';
+import {loupeLayout} from './workspace-ui.js?v=2.9.2';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.2';
+import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines,currentRepairPlan} from './state.js?v=2.9.2';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.9.2';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.9.2';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.9.2';
+import {vertexData} from './snap.js?v=2.9.2';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.9.2';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.9.2';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.9.2';
+import {paperDimensions as measurePaper} from './paper-settings.js?v=2.9.2';
+import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.2';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -24,7 +24,7 @@ let lastConstructionLayer=null,lastConstructionKey=null;
 export function renderConstructionPoints(pending=state.pending){
  const group=$('constructionPoints');
  if(!group)return; // During a staged update, old HTML has no new layer.
- const points=state.showConstructionPoints?confirmedPoints(state.tool,pending,workPaper(state.allowOutside)):[];
+ const points=(state.showConstructionPoints||state.tool==='repair')?confirmedPoints(state.tool,pending,workPaper(state.allowOutside)):[];
  const key=JSON.stringify([state.zoom,state.tool,points]);
  if(group===lastConstructionLayer&&key===lastConstructionKey)return;
  lastConstructionLayer=group;lastConstructionKey=key;
@@ -40,7 +40,7 @@ export function renderConstructionPoints(pending=state.pending){
 }
 // Independent, persistent layer: never commit or erase candidates during hover.
 const repairHints={
- inactive:'違反頂点を始点に指定してください。',
+ inactive:'交点・端点を指定してください',
  ready:'候補の丸印をタップすると山谷を合わせて作図。半透明の破線は山谷反転案。',
  notVertex:'この始点は判定対象の頂点ではありません。',
  valid:'この頂点は両定理を満たしています。',
@@ -51,11 +51,11 @@ const repairHints={
 let repairRenderCache=null;
 export function renderRepairGuides(){
  const layer=$('repairGuides'),hint=$('repairHint');
- const active=state.repairSuggestions&&state.tool==='draw',plan=currentRepairPlan();
+ const active=state.repairSuggestions&&['repair','draw'].includes(state.tool),plan=currentRepairPlan();
  for(const b of document.querySelectorAll('[data-action="repairSuggestions"]')){
   b.classList.toggle('active',state.repairSuggestions);b.setAttribute('aria-pressed',String(state.repairSuggestions));
  }
- if(hint){hint.hidden=!active;if(active)setText(hint,repairHints[plan.reason]||repairHints.inactive);}
+ if(hint){hint.hidden=!active;if(active)setText(hint,state.tool==='repair'&&plan.reason==='ready'?'候補を確定するには描画に切り替えて終点をタップしてください。':repairHints[plan.reason]||repairHints.inactive);}
  if(!layer)return;
  if(repairRenderCache?.layer===layer&&repairRenderCache.plan===plan&&repairRenderCache.zoom===state.zoom)return;
  repairRenderCache={layer,plan,zoom:state.zoom};layer.replaceChildren();

@@ -1,26 +1,26 @@
-import {setText,localizedConfirm} from './i18n.js?v=2.9.1';
-import {lineIndex} from './spatial-index.js?v=2.9.1';
-import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines,visibleBoundary,repairOrigin,currentRepairPlan} from './state.js?v=2.9.1';
-import {pickRepairCandidate} from './repair.js?v=2.9.1';
-import * as g from './geometry.js?v=2.9.1';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.9.1';
-import {isMultiTool} from './multidivision.js?v=2.9.1';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.9.1';
-import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.9.1';
-import * as v from './view.js?v=2.9.1';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.9.1';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.9.1';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.9.1';
-import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.9.1';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.9.1';
+import {setText,localizedConfirm} from './i18n.js?v=2.9.2';
+import {lineIndex} from './spatial-index.js?v=2.9.2';
+import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines,visibleBoundary,repairOrigin,currentRepairPlan} from './state.js?v=2.9.2';
+import {pickRepairCandidate} from './repair.js?v=2.9.2';
+import * as g from './geometry.js?v=2.9.2';
+import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.9.2';
+import {isMultiTool} from './multidivision.js?v=2.9.2';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.9.2';
+import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,repairVertexInfo,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.9.2';
+import * as v from './view.js?v=2.9.2';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.9.2';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.9.2';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.9.2';
+import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.9.2';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.9.2';
 const workArea=()=>g.workPaper(state.allowOutside);
 const inside=p=>g.inside(p,workArea());
 const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
 const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.9.1';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.9.1';
-import {nearestDomainAxis} from './paper-grid.js?v=2.9.1';
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.9.2';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.9.2';
+import {nearestDomainAxis} from './paper-grid.js?v=2.9.2';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -64,9 +64,12 @@ export function setTool(tool){
  // Old cached markup may still refer to the removed standalone tool.
  if(tool==='range')tool='multi';
  if(tool==='paperSelect')tool='paperMove';
+ // Re-tapping the already active two-point tool must not discard a start
+ // just transferred from the analysis preview. Explicit Cancel still clears it.
+ if(tool==='draw'&&state.tool==='draw'&&state.repairSuggestions&&state.pending?.repairStart)return;
  if(tool!==state.tool){
   state.moveRangeOnly=false;state.rangeMode=defaultRangeMode(tool);
-  if(constructionTools.includes(tool)||isPaperTool(tool)||['draw','extend','delete','mergePoint','vertexMove'].includes(tool)){
+  if(constructionTools.includes(tool)||isPaperTool(tool)||['draw','extend','delete','mergePoint','vertexMove','repair'].includes(tool)){
    state.selected.clear();v.renderSelection();v.renderMeasurements();
   }
  }
@@ -161,11 +164,27 @@ function divideAt(s,points){const original=state.lines[s.index];const parts=segm
 function count(id,min,max,fallback){const n=Math.max(min,Math.min(max,Math.round(Number($(id).value)||fallback)));$(id).value=n;return n;}
 function rangeParams(l,a,b){const n=count('divideCount',2,128,3),x=g.param(a,l),y=g.param(b,l);return Array.from({length:n+1},(_,i)=>Math.min(x,y)+Math.abs(y-x)*i/n);}
 function newPending(){return state.pending||(state.pending={points:[]});}
+// Use the closest actual point, even when the grid has higher priority
+// or normal snapping is disabled. A nearby different violating vertex
+// must never steal a tap aimed at a closer endpoint/intersection.
+function repairPoint(raw){
+ if(!state.repairSuggestions)return null;
+ const feature=repairVertexInfo(raw),origin=repairOrigin(raw);
+ const p=origin&&inside(origin)&&(!feature||dist(raw,origin)<=dist(raw,feature.p)+EPS)?origin:feature?.p;
+ if(p)state.snapTarget={p,kind:'repair'};
+ return p||null;
+}
 function getPoint(raw){
  if(state.tool!=='draw')return snapPoint(raw);
  const first=state.pending?.points?.[0];
- if(!first){const p=repairOrigin(raw);if(p){state.snapTarget={p,kind:'repair'};return p;}}
+ if(!first){const p=repairPoint(raw);if(p)return p;}
  return snapDrawPoint(raw,first);
+}
+function clickRepairPoint(raw){
+ const p=repairPoint(raw);
+ state.pending=p?{points:[p]}:null;
+ state.selected.clear();v.clearPreview();v.renderSelection();v.renderMeasurements();
+ status(p?'交点・端点を選択しました':'交点・端点を指定してください');
 }
 function repairHit(raw){
  if(state.tool!=='draw'||!state.pending?.points?.length)return null;
@@ -285,6 +304,7 @@ export function enterEditMove(message=''){
 // Determine the owning list, including edit actions whose buttons are
 // data-action rather than data-tool. Single selection is globally available.
 export function toolGroup(tool){
+ if(tool==='repair')return 'analysis';
  if(['draw','extend'].includes(tool))return 'draw';
  if(['divide','ratio','split'].includes(tool))return 'divide';
  if(constructionTools.includes(tool))return 'geometry';
@@ -297,7 +317,14 @@ export function toolGroup(tool){
 export function switchToolGroup(group){
  const tool=state.tool,owner=toolGroup(tool);
  // Explicit return to drawing always cancels selection and pending work.
- if(group==='draw'){cancel();setTool('draw');return;}
+ if(group==='draw'){
+  // Analysis only previews; transfer its exact selected start into drawing.
+  const start=tool==='repair'&&state.repairSuggestions?state.pending?.points?.[0]:null;
+  cancel();setTool('draw');
+  if(start){state.pending={points:[start],repairStart:true};v.renderConstructionPoints();v.renderRepairGuides();status('終点を指定');}
+  return;
+ }
+ if(group==='analysis'&&state.repairSuggestions){if(tool!=='repair')setTool('repair');return;}
  // Editing inherits selected lines from every selection mode, including
  // multiple selection. No previous edit stays armed in another category.
  if(group==='edit'){
@@ -316,6 +343,7 @@ export function switchToolGroup(group){
  if(tool==='select'&&['geometry','divide'].includes(group)&&state.selected.size)cancel();
 }
 export function resumeAfterReset(resetMove=false){
+ if(state.tool==='repair'&&!state.repairSuggestions)setTool('select');
  // History/document replacement invalidates every old edit source.
  state.pending=null;state.rangeRevision++;
  if(resetMove)state.moveRangeOnly=false;
@@ -588,7 +616,7 @@ function previewMergePoint(raw){
 export function click(raw){
  try{commitClick(raw);}finally{v.renderConstructionPoints();v.renderMultiGuides();v.renderRepairGuides();}
 }
-function commitClick(raw){const tool=state.tool;if(tool==='pan')return;if(isPaperTool(tool)){clickPaper(raw);return;}
+function commitClick(raw){const tool=state.tool;if(tool==='repair'){clickRepairPoint(raw);return;}if(tool==='pan')return;if(isPaperTool(tool)){clickPaper(raw);return;}
  if(tool==='mergePoint'){clickMergePoint(raw);return;}
  if(tool==='vertexMove'){const hit=vertexEditHit(raw);status(hit?.context.ok?hints.vertexMove:vertexErrors[hit?.context.reason||'missing']);return;}
  if(tool==='typeSelect'){
@@ -616,7 +644,7 @@ function commitClick(raw){const tool=state.tool;if(tool==='pan')return;if(isPape
  if(['perpBisector','perpendicular','parallel'].includes(tool)){if(s.guide){const q=snapOnLine(raw,s.guide);if(!s.first){s.first=q;status('作図範囲の終点を指定');return;}addOne(line(s.first,q,state.attribute));return;}if(!s.points.length){s.points.push(p);status(tool==='perpBisector'?'2点目を指定':'基準となる線分を選択');return;}if(tool==='perpBisector'){s.guide=perpBisector(s.points[0],p,state.attribute);if(!s.guide){status('異なる2点を指定');return;}s.points.push(p);}else{const hit=nearestLine(raw,true);if(!hit){status('基準線分を選択してください');return;}s.ref=hit.line;const d=sub(hit.line.b,hit.line.a);s.guide=clip(s.points[0],tool==='perpendicular'?normal(d):d,false,state.attribute);if(!s.guide){status('作図できません');return;}}status('作図範囲の始点を指定');return;}
 }
 function bisectorRay(b,raw){let d=b.dir;if(b.straight&&dot(sub(raw,b.origin),d)<0)d=mul(d,-1);return clip(b.origin,d,true,state.attribute);}
-function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(isPaperTool(tool)){previewPaper(raw);return;}if(tool==='vertexMove'){previewVertex(raw);return;}if(!inside(raw)&&!['mergePoint','divide','ratio','split','select','multi','typeSelect','chain','delete'].includes(tool))return;if(tool==='mergePoint'){previewMergePoint(raw);return;}if(isMultiTool(tool)){previewMulti(raw);return;}
+function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};if(tool==='repair'){const p=repairPoint(raw);if(p)v.mark(p);return;}if(isPaperTool(tool)){previewPaper(raw);return;}if(tool==='vertexMove'){previewVertex(raw);return;}if(!inside(raw)&&!['mergePoint','divide','ratio','split','select','multi','typeSelect','chain','delete'].includes(tool))return;if(tool==='mergePoint'){previewMergePoint(raw);return;}if(isMultiTool(tool)){previewMulti(raw);return;}
  if(tool==='typeSelect'||tool==='chain'){
   const hit=nearestLine(raw);
   if(hit)previewSelectionHits(tool==='typeSelect'?attributeIndices(state.lines,hit.line.type):connectedHits(hit.index));
@@ -638,7 +666,7 @@ function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending
 export function showPreview(raw){
  previewTool(raw);
  const s=state.pending,tool=state.tool;
- const wantsPoint=isMultiTool(tool)||tool==='draw'||tool==='bisector'||tool==='perpBisector'||(ops.includes(tool)&&!!s?.source&&!(tool==='mirror'&&mirrorMode()!=='points')&&!(['copy','move'].includes(tool)&&translationMode()!=='points'))||(tool==='extend'&&!!s?.ray)||(tool==='divide'&&!!s?.ref)||(['parallel','perpendicular'].includes(tool)&&(!s?.points?.length||!!s?.guide));
+ const wantsPoint=tool==='repair'||isMultiTool(tool)||tool==='draw'||tool==='bisector'||tool==='perpBisector'||(ops.includes(tool)&&!!s?.source&&!(tool==='mirror'&&mirrorMode()!=='points')&&!(['copy','move'].includes(tool)&&translationMode()!=='points'))||(tool==='extend'&&!!s?.ray)||(tool==='divide'&&!!s?.ref)||(['parallel','perpendicular'].includes(tool)&&(!s?.points?.length||!!s?.guide));
  if(wantsPoint)v.renderSnapTarget();
  else state.snapTarget=null;
 }
