@@ -1,19 +1,19 @@
-import {setText,captureStatic,setLanguage,getSourceText} from './i18n.js?v=2.9.0';
-import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.9.0';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.9.0';
-import {state,history,enableAnalysis,clearAnalysis,changePaperSettings} from './state.js?v=2.9.0';
-import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.9.0';
-import * as v from './view.js?v=2.9.0';
-import * as t from './tools.js?v=2.9.0';
-import {setMultiCount} from './multi-tool.js?v=2.9.0';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.9.0';
-import * as s from './storage.js?v=2.9.0';
-import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.9.0';
-import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.9.0';
-import {bindInput,inputStatus} from './input.js?v=2.9.0';
+import {setText,captureStatic,setLanguage,getSourceText} from './i18n.js?v=2.9.1';
+import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.9.1';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.1';
+import {state,history,enableAnalysis,clearAnalysis,changePaperSettings,toggleRepairSuggestions} from './state.js?v=2.9.1';
+import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.9.1';
+import * as v from './view.js?v=2.9.1';
+import * as t from './tools.js?v=2.9.1';
+import {setMultiCount} from './multi-tool.js?v=2.9.1';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.9.1';
+import * as s from './storage.js?v=2.9.1';
+import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.9.1';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.9.1';
+import {bindInput,inputStatus} from './input.js?v=2.9.1';
 captureStatic();setText($('status'),'起動中…');
 function theorem(mode){if(enableAnalysis(mode)){v.render();const panel=$('analysisPanel');if(panel){panel.open=true;if(!$('settings').hidden)panel.scrollIntoView?.({block:'nearest'});}status(mode==='both'?'両定理を判定しました':v.analysisText(mode));}}
-const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),analyzeBoth:()=>theorem('both'),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),clearMarks:()=>{clearAnalysis();v.render();status('定理違反マークを解除しました');},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:()=>showExportDialog('svg'),png:()=>showExportDialog('png'),fold:()=>showExportDialog('fold'),cp:()=>showExportDialog('cp'),importCrease:()=>{$('exchangeFileInput').value='';$('exchangeFileInput').click();},backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
+const actions={undo:()=>{if(history('undo')){v.clearPreview();v.render();t.resumeAfterReset();status('元に戻しました');}},redo:()=>{if(history('redo')){v.clearPreview();v.render();t.resumeAfterReset();status('やり直しました');}},cancel:t.cancel,fit:v.fit,zoomIn:()=>v.zoomCenter(1.25),zoomOut:()=>v.zoomCenter(.8),analyzeBoth:()=>theorem('both'),maekawa:()=>theorem('M'),kawasaki:()=>theorem('K'),repairSuggestions:()=>{const on=toggleRepairSuggestions();v.clearPreview();v.render();status(on?'違反解消案を表示します。描画で違反頂点を始点に指定してください。':'違反解消案を非表示にしました');},clearMarks:()=>{clearAnalysis();v.render();status('定理違反マークを解除しました');},newProject:s.newProject,saveProject:s.saveProject,loadProject:s.showProjects,svg:()=>showExportDialog('svg'),png:()=>showExportDialog('png'),fold:()=>showExportDialog('fold'),cp:()=>showExportDialog('cp'),importCrease:()=>{$('exchangeFileInput').value='';$('exchangeFileInput').click();},backup:s.backupExport,restore:()=>{$('backupFileInput').value='';$('backupFileInput').click();}};
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{cancelInputGesture();const a=b.dataset.action;(actions[a]||(()=>t.edit(a)))();if(b.closest('.fileMenu'))b.closest('.fileMenu').open=false;};
 if($('analysisPrevious'))$('analysisPrevious').onclick=()=>{cancelInputGesture();v.stepAnalysisIssue(-1);};
 if($('analysisNext'))$('analysisNext').onclick=()=>{cancelInputGesture();v.stepAnalysisIssue(1);};
@@ -119,7 +119,7 @@ if ($('autoSplit')) $('autoSplit').onchange=()=>{
 };
 if ($('overwriteLines')) $('overwriteLines').onchange=()=>{
  state.overwriteLines=$('overwriteLines').checked;
- s.saveSettings();
+ v.clearPreview();v.renderRepairGuides();s.saveSettings();
  status('作図時の重複上書き：'+(state.overwriteLines?'ON':'OFF'));
 };
 if ($('showConstructionPoints')) $('showConstructionPoints').onchange=()=>{

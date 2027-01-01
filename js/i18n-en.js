@@ -763,4 +763,14 @@ CP {0#}行目の線種または座標が不正です	Invalid line type or coordi
 {0#}本を選択中	{0} lines selected
 {0}を長押し→離して配置（空白タップで全解除）	Hold {0:t}, then release to place (tap blank to clear)
 {0}を長押し→離して配置	Hold {0:t}, then release to place
+違反解消案	Repair suggestions
+違反頂点を始点に指定してください。	Choose a violating vertex as the start point.
+候補の丸印をタップすると山谷を合わせて作図。半透明の破線は山谷反転案。	Tap a candidate circle to draw with its fold type. Translucent dashed lines suggest reversing a fold.
+この始点は判定対象の頂点ではありません。	This start point is not a vertex evaluated by the theorems.
+この頂点は両定理を満たしています。	This vertex satisfies both theorems.
+山谷の重複を解消してから候補を確認してください。	Resolve overlapping mountain and valley folds before checking suggestions.
+この用紙では候補を確定できません。	Suggestions cannot be applied on this sheet.
+1本の追加・上書きだけで解消できる候補はありません。	No solution by adding or overwriting just one crease.
+違反解消案を表示します。描画で違反頂点を始点に指定してください。	Repair suggestions enabled. Choose a violating vertex as the start of a line.
+違反解消案を非表示にしました	Repair suggestions hidden
 `;

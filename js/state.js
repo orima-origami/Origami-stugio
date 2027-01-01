@@ -1,9 +1,10 @@
-import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.0';
-import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine} from './geometry.js?v=2.9.0';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.0';
-import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.0';
-import {splitBoundaryIntersections} from './topology.js?v=2.9.0';
-import {pointBuckets} from './spatial-index.js?v=2.9.0';
+import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.1';
+import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.1';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.1';
+import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.1';
+import {splitBoundaryIntersections} from './topology.js?v=2.9.1';
+import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.1';
+import {repairCandidates} from './repair.js?v=2.9.1';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.
@@ -56,7 +57,7 @@ export function currentGridDomains(all=false){
 }
 export const state={
  get paper(){return getPaper();},set paper(value){setPaper(value);},get papers(){return getPapers();},get paperGrids(){return getGrids();},get paperSettings(){return getSettings();},gridMode:'paper',preservePaperShape:true,get activePaperIndex(){return getPaperIndex();},gridExtended:false,allowOutside:true,
- lines:[], selected:new Set(), undo:[], redo:[], tool:'draw', attribute:'M', pending:null, marks:[], analysisModes:[], analysisReports:{},
+ lines:[], selected:new Set(), undo:[], redo:[], tool:'draw', attribute:'M', pending:null, marks:[], analysisModes:[], analysisReports:{}, repairSuggestions:false,
  projectId:null, projectName:'無題', grid:16, showGrid:true, snap:true,
  autoSplit:false, overwriteLines:true, alternateFolds:true, angleParts:3, perpParts:3, showConstructionPoints:true, showVertices:true, snapVertices:true, snapGrid:true, snapLines:true, gridAlways:true, snapTolerance:12, snapPriority:"balanced", showSnapTarget:true, angleSnap:true, angleStep:45, snapTarget:null, inputMode:'auto', lastPenAt:-Infinity, penDown:false,
  rangeTypes:['M','V','U'], rangeExpand:false, rangeHit:'cross', rangeMode:'replace', rangeRevision:0, chainSameType:false, chainMode:"straight", moveRangeOnly:false,
@@ -85,7 +86,49 @@ export function enableAnalysis(mode){
  refreshAnalysis();return true;
 }
 export function clearAnalysis(){
- state.analysisModes=[];state.analysisReports={};state.marks=[];analysisCache=null;
+ state.analysisModes=[];state.analysisReports={};state.marks=[];state.repairSuggestions=false;analysisCache=null;
+}
+// The suggestion mode is a session-only analysis overlay. It is not saved
+// as an input preference or restored into a different project.
+export function toggleRepairSuggestions(){
+ state.repairSuggestions=!state.repairSuggestions;
+ if(state.repairSuggestions)enableAnalysis('both');
+ return state.repairSuggestions;
+}
+let repairIndexCache=null,repairPlanCache=null;
+function repairIndex(){
+ if(!state.repairSuggestions)return null;
+ const report=refreshAnalysis().M;if(!report)return null;
+ if(repairIndexCache?.report!==report)repairIndexCache={report,index:buildSpatialIndex(report.details,d=>pointBox(d.point))};
+ return repairIndexCache;
+}
+function allowedRepairVertex(d){return paperEditable(d.sheetIndex)&&(state.allowOutside||d.sheetIndex===state.activePaperIndex);}
+function nearestRepairDetail(p,radius,onlyViolations=false){
+ const cache=repairIndex();if(!p||!cache)return null;
+ let hit=null,best=radius;
+ for(const i of cache.index.query(around(p,radius),EPS)){
+  const detail=cache.report.details[i];
+  if(onlyViolations&&(!allowedRepairVertex(detail)||(detail.maekawa==='pass'&&detail.kawasaki==='pass')))continue;
+  const d=dist(p,detail.point);
+  if(d<=best&&(!hit||d<best)){hit=detail;best=d;}
+ }
+ return hit;
+}
+// Deliberately tapping a visible violation marker is an explicit choice,
+// even if ordinary snapping is off; nearby unrelated points stay unchanged.
+export function repairOrigin(raw){return nearestRepairDetail(raw,Math.min(8,state.snapTolerance)/Math.max(state.zoom,1e-9),true)?.point??null;}
+const emptyRepair=Object.freeze({reason:'inactive',candidates:Object.freeze([])});
+export function currentRepairPlan(){
+ const origin=state.tool==='draw'&&state.pending?.points?.[0];
+ if(!origin||!state.repairSuggestions)return emptyRepair;
+ const cache=repairIndex();if(!cache)return emptyRepair;
+ if(repairPlanCache?.report===cache.report&&repairPlanCache.origin===origin&&repairPlanCache.settings===state.paperSettings&&repairPlanCache.active===state.activePaperIndex&&repairPlanCache.outside===state.allowOutside&&repairPlanCache.overwrite===state.overwriteLines)return repairPlanCache.plan;
+ const detail=nearestRepairDetail(origin,EPS);
+ let plan;
+ if(detail&&!allowedRepairVertex(detail))plan={reason:'protected',candidates:[]};
+ else plan=repairCandidates(detail,detail?state.papers[detail.sheetIndex]:null,state.lines,{allowFlip:state.overwriteLines});
+ repairPlanCache={report:cache.report,origin,settings:state.paperSettings,active:state.activePaperIndex,outside:state.allowOutside,overwrite:state.overwriteLines,plan};
+ return plan;
 }
 const snapshot=()=>({lines:copy(state.lines),paper:copy(state.paper),papers:copy(state.papers),paperGrids:copy(state.paperGrids),paperSettings:copy(state.paperSettings),activePaperIndex:state.activePaperIndex});
 export function record(){state.undo.push(snapshot());if(state.undo.length>100)state.undo.shift();state.redo=[];}

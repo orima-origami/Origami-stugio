@@ -1,0 +1,86 @@
+// Exact single-crease local remedies. A solution at the chosen vertex
+// is NOT a proof of global flat-foldability or of the remote endpoint.
+import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.1';
+import {overlapLength} from './topology.js?v=2.9.1';
+const TAU=2*Math.PI;
+// A new ray in gap i splits it into x and gap(i)-x. Start the alternating
+// sum from the left bounding ray: sum = x + oppositeGapSum = pi.
+// Rotating the start one place exchanges the two complementary gap sums.
+export function insertionAngles(rays){
+ const n=rays.length;if(!n||n%2===0)return [];
+ const sorted=rays.map(r=>r.angle).sort((a,b)=>a-b);
+ const gaps=sorted.map((a,i)=>(i===n-1?sorted[0]+TAU:sorted[i+1])-a);
+ const result=[];let alternating=gaps.reduce((s,a,i)=>s+(i%2===1?a:0),0);
+ for(let i=0;i<n;i++){
+  const x=Math.PI-alternating;
+  // A coincident ray is an overlap, not an additional folding direction.
+  if(x>1e-8&&gaps[i]-x>1e-8)result.push((sorted[i]+x)%TAU);
+  alternating=TAU-gaps[i]-alternating;
+ }
+ return result;
+}
+export function locallyValid(rays){
+ if(!rays.length||rays.length%2||rays.some(r=>!['M','V'].includes(r.type)))return false;
+ const sorted=[...rays].sort((a,b)=>a.angle-b.angle);
+ const delta=sorted.reduce((sum,r)=>sum+(r.type==='M'?1:-1),0);
+ if(Math.abs(delta)!==2)return false;
+ if(sorted.some((r,i)=>((sorted[(i+1)%sorted.length].angle-r.angle+TAU)%TAU)<1e-8))return false;
+ let sum=0;for(let i=0;i<sorted.length;i+=2)sum+=sorted[i+1].angle-sorted[i].angle;
+ return Math.abs(sum-Math.PI)<KAWASAKI_TOLERANCE;
+}
+// End a new ray at the first actual folding feature or sheet outline.
+// A collinear segment further along the ray is also a stop, not an
+// invitation to overwrite its attribute. Auxiliary lines are not folds.
+function firstEndpoint(origin,angle,paper,source,type){
+ const ray=clip(origin,pt(Math.cos(angle),Math.sin(angle)),true,type,paper);
+ if(!ray)return null;
+ let end=ray.b,distance=dist(origin,end);
+ for(const l of source){
+  if(!['M','V'].includes(l.type))continue;
+  const hit=intersection(ray,l);
+  const points=hit?[hit]:[l.a,l.b].filter(p=>lineDist(p,ray)<EPS);
+  for(const p of points){
+   const q=project(p,ray),d=dist(origin,q);
+   if(d>EPS&&d<distance-EPS&&param(q,ray)>0&&param(q,ray)<1){end=q;distance=d;}
+  }
+ }
+ return distance>EPS?end:null;
+}
+const opposite=type=>type==='M'?'V':'M';
+// Return distinct candidate segments; applying just ONE selected candidate
+// must satisfy both local conditions at the given vertex.
+export function repairCandidates(detail,paper,source,{allowFlip=true}={}){
+ if(!detail)return {reason:'notVertex',candidates:[]};
+ if(detail.ambiguous)return {reason:'conflict',candidates:[]};
+ if(detail.maekawa==='pass'&&detail.kawasaki==='pass')return {reason:'valid',candidates:[]};
+ const {point:origin,rays}=detail,delta=detail.mountain-detail.valley,candidates=[];
+ if(rays.length%2===1){
+  const types=['M','V'].filter(type=>Math.abs(delta+(type==='M'?1:-1))===2);
+  for(const angle of insertionAngles(rays))for(const type of types){
+   const endpoint=firstEndpoint(origin,angle,paper,source,type);
+   if(!endpoint)continue;
+   const a=line(origin,endpoint,type),d=sub(a.b,a.a),actualAngle=(Math.atan2(d.y,d.x)+TAU)%TAU;
+   if(!locallyValid([...rays,{angle:actualAngle,type}]))continue;
+   if(source.some(l=>(!allowFlip||l.type==='M'||l.type==='V')&&overlapLength(a,l)>EPS))continue;
+   candidates.push({...a,kind:'add'});
+  }
+ }else if(detail.kawasaki==='pass'&&allowFlip){
+  for(const [i,r] of rays.entries()){
+   const type=opposite(r.type);
+   if(Math.abs(delta+(type==='M'?2:-2))!==2||!r.end||dist(origin,r.end)<EPS)continue;
+   const a=line(origin,r.end,type);
+   if(locallyValid(rays.map((ray,j)=>j===i?{...ray,type}:ray)))candidates.push({...a,kind:'flip'});
+  }
+ }
+ return {reason:candidates.length?'ready':'noSingle',candidates};
+}
+// Hit testing is endpoint-only. Do not accept a tap nearer the start than
+// the candidate's end; ordinary two-point drawing remains available.
+export function pickRepairCandidate(candidates,raw,radius){
+ let hit=null,best=radius;
+ for(const candidate of candidates){
+  const d=dist(raw,candidate.b);
+  if(d<=best&&d<dist(raw,candidate.a)&&(!hit||d<best)){hit=candidate;best=d;}
+ }
+ return hit;
+}

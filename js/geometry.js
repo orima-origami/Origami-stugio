@@ -1,4 +1,4 @@
-import {buildSpatialIndex,pointBuckets} from './spatial-index.js?v=2.9.0';
+import {buildSpatialIndex,pointBuckets} from './spatial-index.js?v=2.9.1';
 // Coordinates use a fixed 600×600 reference grid, y downward.
 // The sheet is an independent convex polygon.
 export const SIZE=600, EPS=1e-4;
@@ -263,7 +263,7 @@ export function checkTheorems(source,modes=['M','K'],paper=activePapers,{sheetIn
    if(!es.length||outline.some(e=>lineDist(p,e)<=EPS))continue;
    const rays=es.map(e=>{
     const q=sub(g.points[e.a===i?e.b:e.a],p);
-    return {angle:(Math.atan2(q.y,q.x)+2*Math.PI)%(2*Math.PI),type:e.conflict?'?':e.type};
+    return {angle:(Math.atan2(q.y,q.x)+2*Math.PI)%(2*Math.PI),type:e.conflict?'?':e.type,end:g.points[e.a===i?e.b:e.a]};
    }).sort((a,b)=>a.angle-b.angle);
    const degree=rays.length,mountain=rays.filter(r=>r.type==='M').length,valley=rays.filter(r=>r.type==='V').length,ambiguous=degree-mountain-valley;
    const sectors=rays.map((r,j)=>(j===degree-1?rays[0].angle+2*Math.PI:rays[j+1].angle)-r.angle);

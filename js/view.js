@@ -1,17 +1,17 @@
-import {analysisIssues,analysisRows} from './analysis.js?v=2.9.0';
-import {setText,setLiteralText,tr} from './i18n.js?v=2.9.0';
-import {loupeLayout} from './workspace-ui.js?v=2.9.0';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.9.0';
-import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines} from './state.js?v=2.9.0';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.9.0';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.9.0';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.9.0';
-import {vertexData} from './snap.js?v=2.9.0';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.9.0';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.9.0';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.9.0';
-import {paperDimensions as measurePaper} from './paper-settings.js?v=2.9.0';
-import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.0';
+import {analysisIssues,analysisRows} from './analysis.js?v=2.9.1';
+import {setText,setLiteralText,tr} from './i18n.js?v=2.9.1';
+import {loupeLayout} from './workspace-ui.js?v=2.9.1';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.1';
+import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines,currentRepairPlan} from './state.js?v=2.9.1';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.9.1';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.9.1';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.9.1';
+import {vertexData} from './snap.js?v=2.9.1';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.9.1';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.9.1';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.9.1';
+import {paperDimensions as measurePaper} from './paper-settings.js?v=2.9.1';
+import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.1';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -37,6 +37,33 @@ export function renderConstructionPoints(pending=state.pending){
   dot(point,marker,base?'#7c3aed':end?'#2563eb':'#f59e0b',5);
   el('text',{x:label.x,y:label.y,fill:base?'#6d28d9':end?'#1d4ed8':'#a04b00','font-size':12/z,'font-weight':750,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke',stroke:'#fff','stroke-width':3/z,'stroke-linejoin':'round'},marker).textContent=String(number);
  }
+}
+// Independent, persistent layer: never commit or erase candidates during hover.
+const repairHints={
+ inactive:'違反頂点を始点に指定してください。',
+ ready:'候補の丸印をタップすると山谷を合わせて作図。半透明の破線は山谷反転案。',
+ notVertex:'この始点は判定対象の頂点ではありません。',
+ valid:'この頂点は両定理を満たしています。',
+ conflict:'山谷の重複を解消してから候補を確認してください。',
+ protected:'この用紙では候補を確定できません。',
+ noSingle:'1本の追加・上書きだけで解消できる候補はありません。'
+};
+let repairRenderCache=null;
+export function renderRepairGuides(){
+ const layer=$('repairGuides'),hint=$('repairHint');
+ const active=state.repairSuggestions&&state.tool==='draw',plan=currentRepairPlan();
+ for(const b of document.querySelectorAll('[data-action="repairSuggestions"]')){
+  b.classList.toggle('active',state.repairSuggestions);b.setAttribute('aria-pressed',String(state.repairSuggestions));
+ }
+ if(hint){hint.hidden=!active;if(active)setText(hint,repairHints[plan.reason]||repairHints.inactive);}
+ if(!layer)return;
+ if(repairRenderCache?.layer===layer&&repairRenderCache.plan===plan&&repairRenderCache.zoom===state.zoom)return;
+ repairRenderCache={layer,plan,zoom:state.zoom};layer.replaceChildren();
+ for(const l of plan.candidates){
+  const node=svgLine(l,layer,colors[l.type],l.kind==='flip'?4:3,l.kind==='flip'?'5 4':'');
+  node.setAttribute('opacity',.52);node.setAttribute('data-repair-kind',l.kind);node.setAttribute('data-repair-type',l.type);
+ }
+ for(const l of plan.candidates)el('circle',{cx:l.b.x,cy:l.b.y,r:5/Math.max(state.zoom,1e-9),fill:'#fff',stroke:colors[l.type],'stroke-width':2,'vector-effect':'non-scaling-stroke',opacity:.85,'data-repair-end':l.kind},layer);
 }
 // Persistent guides, provisional crease segments and draggable endpoints.
 // An override draws a drag candidate without touching the pending operation.
@@ -87,8 +114,8 @@ export function renderMultiOptions(){
  $('alternateFolds').checked=state.alternateFolds;
  $('alternateFolds').disabled=!['M','V'].includes(state.attribute);
 }
-export function clearPreview(restorePersistent=true){hideLoupe();preview().replaceChildren();if($('placementStatus'))setText($('placementStatus'),'');state.snapTarget=null;setText($('snapStatus'),'');if(restorePersistent){renderConstructionPoints();renderMultiGuides();}}
-const snapLabels={endpoint:'端点',intersection:'交点','boundary-intersection':'用紙の辺との交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点','grid-step':'グリッド単位の移動',line:'線分上',guide:'作図ガイド上',angle:'角度吸着'};
+export function clearPreview(restorePersistent=true){hideLoupe();preview().replaceChildren();if($('placementStatus'))setText($('placementStatus'),'');state.snapTarget=null;setText($('snapStatus'),'');if(restorePersistent){renderConstructionPoints();renderMultiGuides();renderRepairGuides();}}
+const snapLabels={endpoint:'端点',intersection:'交点','boundary-intersection':'用紙の辺との交点',corner:'用紙の角','grid-line':'グリッドとの交点',grid:'格子点','grid-step':'グリッド単位の移動',line:'線分上',guide:'作図ガイド上',angle:'角度吸着',repair:'違反解消案'};
 export function hideLoupe(){const lens=$('dragLoupe');if(lens)lens.hidden=true;}
 export function renderLoupe(p){
  const lens=$('dragLoupe'),scene=$('loupeScene');
@@ -498,8 +525,8 @@ function renderCreases(){
  creaseRenderCache={group,lines,papers,settings};
  group.replaceChildren();renderCreasePaths(visibleLines(),group);
 }
-export function render(){renderPaper();renderCreases();renderVertices();renderSelection();renderMeasurements();drawMarks();renderConstructionPoints();renderMultiGuides();renderUI();}
-export function transform(positionOnly=false){hideLoupe();$('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');setText($('zoomLabel'),Math.round(state.zoom/state.baseZoom*100)+'%');if(positionOnly)return;renderVertices();renderSelection();renderDimensions();drawMarks();renderConstructionPoints();renderMultiGuides();renderPaperHandles();}
+export function render(){renderPaper();renderCreases();renderVertices();renderSelection();renderMeasurements();drawMarks();renderConstructionPoints();renderMultiGuides();renderRepairGuides();renderUI();}
+export function transform(positionOnly=false){hideLoupe();$('scene').setAttribute('transform','translate('+state.offset.x+' '+state.offset.y+') scale('+state.zoom+')');setText($('zoomLabel'),Math.round(state.zoom/state.baseZoom*100)+'%');if(positionOnly)return;renderVertices();renderSelection();renderDimensions();drawMarks();renderConstructionPoints();renderMultiGuides();renderRepairGuides();renderPaperHandles();}
 export function local(e){const r=$('canvas').getBoundingClientRect();return pt(e.clientX-r.left,e.clientY-r.top);}
 export const paperPoint=p=>pt((p.x-state.offset.x)/state.zoom,(p.y-state.offset.y)/state.zoom);
 let lastViewport=null;
