@@ -777,4 +777,6 @@ CP {0#}行目の線種または座標が不正です	Invalid line type or coordi
 交点・端点を選択しました	Vertex selected.
 候補を確定するには描画に切り替えて終点をタップしてください。	To apply a suggestion, switch to Draw and tap its endpoint.
 候補線または終点の丸印をタップして確定。半透明の破線は山谷反転案。	Tap a suggested crease or its endpoint circle to apply it. Translucent dashed lines suggest reversing a fold.
+半透明の橙・紫の丸：候補確定後に新たに発生する定理違反。	Translucent orange and purple circles: new theorem violations predicted after applying a suggestion.
+新たな定理違反の予測：なし（局所判定）	No new theorem violations predicted (local checks).
 `;

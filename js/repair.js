@@ -1,7 +1,8 @@
 // Exact single-crease local remedies. A solution at the chosen vertex
 // is NOT a proof of global flat-foldability or of the remote endpoint.
-import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.3';
-import {overlapLength} from './topology.js?v=2.9.3';
+import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.4';
+import {pointBuckets} from './spatial-index.js?v=2.9.4';
+import {overlapLength} from './topology.js?v=2.9.4';
 const TAU=2*Math.PI;
 // A new ray in gap i splits it into x and gap(i)-x. Start the alternating
 // sum from the left bounding ray: sum = x + oppositeGapSum = pi.
@@ -92,4 +93,35 @@ export function pickRepairCandidate(candidates,raw,radius){
   if(d<=best&&(!hit||d<best)){hit=candidate;best=d;}
  }
  return hit;
+}
+
+// Analyse violations by theorem AND sheet, with the geometry tolerance.
+// A vertex that already fails M but starts failing K gains a K mark only.
+function violationMarks(reports){
+ return (reports.M||reports.K)?.details.flatMap(d=>
+  ['M','K'].filter(mode=>reports[mode]&&d[mode==='M'?'maekawa':'kawasaki']==='fail')
+   .map(mode=>({...d.point,sheetIndex:d.sheetIndex,mode})))||[];
+}
+function markLookup(marks){
+ const buckets=new Map();
+ for(const [i,m] of marks.entries()){
+  const key=m.sheetIndex+':'+m.mode;
+  if(!buckets.has(key))buckets.set(key,pointBuckets(EPS));
+  buckets.get(key).add(m,i);
+ }
+ return m=>(buckets.get(m.sheetIndex+':'+m.mode)?.near(m)||[]).some(i=>dist(m,marks[i])<=EPS);
+}
+export function repairImpact(before,after){
+ const old=violationMarks(before),next=violationMarks(after);
+ const wasBad=markLookup(old),isBad=markLookup(next);
+ return {newMarks:next.filter(m=>!wasBad(m)),resolvedMarks:old.filter(m=>!isBad(m))};
+}
+// Multiple candidates are alternatives, not simultaneous edits. Avoid
+// stacking semitransparent rings when several predict the same violation.
+export function combinedRepairMarks(candidates){
+ const marks=[];
+ for(const candidate of candidates)for(const m of candidate.impact?.newMarks||[]){
+  if(!markLookup(marks)(m))marks.push(m);
+ }
+ return marks;
 }

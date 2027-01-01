@@ -1,17 +1,18 @@
-import {analysisIssues,analysisRows} from './analysis.js?v=2.9.3';
-import {setText,setLiteralText,tr} from './i18n.js?v=2.9.3';
-import {loupeLayout} from './workspace-ui.js?v=2.9.3';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.9.3';
-import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines,currentRepairPlan} from './state.js?v=2.9.3';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.9.3';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.9.3';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.9.3';
-import {vertexData} from './snap.js?v=2.9.3';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.9.3';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.9.3';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.9.3';
-import {paperDimensions as measurePaper} from './paper-settings.js?v=2.9.3';
-import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.3';
+import {combinedRepairMarks} from './repair.js?v=2.9.4';
+import {analysisIssues,analysisRows} from './analysis.js?v=2.9.4';
+import {setText,setLiteralText,tr} from './i18n.js?v=2.9.4';
+import {loupeLayout} from './workspace-ui.js?v=2.9.4';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.4';
+import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines,currentRepairPlan} from './state.js?v=2.9.4';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.9.4';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.9.4';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.9.4';
+import {vertexData} from './snap.js?v=2.9.4';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.9.4';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.9.4';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.9.4';
+import {paperDimensions as measurePaper} from './paper-settings.js?v=2.9.4';
+import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.4';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -48,7 +49,21 @@ const repairHints={
  protected:'この用紙では候補を確定できません。',
  noSingle:'1本の追加・上書きだけで解消できる候補はありません。'
 };
-let repairRenderCache=null;
+let repairRenderCache=null,impactRenderCache=null;
+export function renderRepairImpact(plan=currentRepairPlan(),candidate=null){
+ const layer=$('repairImpact'),hint=$('repairImpactHint');
+ if(impactRenderCache?.layer===layer&&impactRenderCache.plan===plan&&impactRenderCache.zoom===state.zoom&&impactRenderCache.candidate===candidate)return;
+ impactRenderCache={layer,plan,zoom:state.zoom,candidate};
+ const marks=combinedRepairMarks(candidate?[candidate]:plan.candidates);
+ if(hint){
+  hint.hidden=!plan.candidates.length;
+  if(!hint.hidden)setText(hint,marks.length?'半透明の橙・紫の丸：候補確定後に新たに発生する定理違反。':'新たな定理違反の予測：なし（局所判定）');
+ }
+ if(!layer)return;
+ layer.replaceChildren();
+ const z=Math.max(state.zoom,1e-9);
+ for(const m of marks)el('circle',{cx:m.x,cy:m.y,r:(m.mode==='K'?12:8)/z,stroke:m.mode==='M'?'#ff6600':'#9c36e0','stroke-width':2.5,fill:'none','vector-effect':'non-scaling-stroke',opacity:.52,'data-repair-theorem':m.mode},layer);
+}
 export function renderRepairGuides(){
  const layer=$('repairGuides'),hint=$('repairHint');
  const active=state.repairSuggestions&&['repair','draw'].includes(state.tool),plan=currentRepairPlan();
@@ -56,6 +71,7 @@ export function renderRepairGuides(){
   b.classList.toggle('active',state.repairSuggestions);b.setAttribute('aria-pressed',String(state.repairSuggestions));
  }
  if(hint){hint.hidden=!active;if(active)setText(hint,repairHints[plan.reason]||repairHints.inactive);}
+ renderRepairImpact(plan);
  if(!layer)return;
  if(repairRenderCache?.layer===layer&&repairRenderCache.plan===plan&&repairRenderCache.zoom===state.zoom)return;
  repairRenderCache={layer,plan,zoom:state.zoom};layer.replaceChildren();

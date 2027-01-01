@@ -1,10 +1,10 @@
-import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.3';
-import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.3';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.3';
-import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.3';
-import {splitBoundaryIntersections} from './topology.js?v=2.9.3';
-import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.3';
-import {repairCandidates} from './repair.js?v=2.9.3';
+import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.4';
+import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.4';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.4';
+import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.4';
+import {prepareCreaseEdit,splitBoundaryIntersections} from './topology.js?v=2.9.4';
+import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.4';
+import {repairCandidates,repairImpact} from './repair.js?v=2.9.4';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.
@@ -68,15 +68,15 @@ export const state={
 // undo history. Watch selected theorems until explicitly cleared. The marks
 // are recalculated once per committed geometry, never per pointer movement.
 let analysisCache=null;
-export function refreshAnalysis(){
+export function refreshAnalysis(force=false){
  const modes=state.analysisModes;
  if(!modes.length)return state.analysisReports;
  const indices=state.papers.map((_,i)=>i).filter(i=>state.paperSettings[i].visible);
  const key=modes.join(',')+'|'+indices.join(',');
- if(analysisCache?.lines===state.lines&&analysisCache.papers===state.papers&&analysisCache.key===key)return state.analysisReports;
+ if(!force&&analysisCache?.lines===state.lines&&analysisCache.papers===state.papers&&analysisCache.key===key&&analysisCache.marks===state.marks&&analysisCache.reports===state.analysisReports)return state.analysisReports;
  state.analysisReports=checkTheorems(state.lines,modes,indices.map(i=>state.papers[i]),{sheetIndices:indices});
  state.marks=modes.flatMap(mode=>state.analysisReports[mode].bad.map(p=>({...p,mode,color:mode==='M'?'#ff6600':'#9c36e0'})));
- analysisCache={lines:state.lines,papers:state.papers,key};
+ analysisCache={lines:state.lines,papers:state.papers,key,marks:state.marks,reports:state.analysisReports};
  return state.analysisReports;
 }
 export function enableAnalysis(mode){
@@ -122,17 +122,32 @@ export function currentRepairPlan(){
  const origin=['draw','repair'].includes(state.tool)&&state.pending?.points?.[0];
  if(!origin||!state.repairSuggestions)return emptyRepair;
  const cache=repairIndex();if(!cache)return emptyRepair;
- if(repairPlanCache?.report===cache.report&&repairPlanCache.origin===origin&&repairPlanCache.settings===state.paperSettings&&repairPlanCache.active===state.activePaperIndex&&repairPlanCache.outside===state.allowOutside&&repairPlanCache.overwrite===state.overwriteLines)return repairPlanCache.plan;
+ if(repairPlanCache?.report===cache.report&&repairPlanCache.origin===origin&&repairPlanCache.settings===state.paperSettings&&repairPlanCache.active===state.activePaperIndex&&repairPlanCache.outside===state.allowOutside&&repairPlanCache.overwrite===state.overwriteLines&&repairPlanCache.autoSplit===state.autoSplit)return repairPlanCache.plan;
  const detail=nearestRepairDetail(origin,EPS);
  let plan;
  if(detail&&!allowedRepairVertex(detail))plan={reason:'protected',candidates:[]};
  else plan=repairCandidates(detail,detail?state.papers[detail.sheetIndex]:null,state.lines,{allowFlip:state.overwriteLines});
- repairPlanCache={report:cache.report,origin,settings:state.paperSettings,active:state.activePaperIndex,outside:state.allowOutside,overwrite:state.overwriteLines,plan};
+ if(plan.candidates.length){
+  const before=state.analysisReports;
+  const indices=state.papers.map((_,i)=>i).filter(i=>state.paperSettings[i].visible);
+  const sheets=indices.map(i=>state.papers[i]),edges=visibleBoundary();
+  const candidates=[];
+  for(const candidate of plan.candidates){
+   const {a,b,type}=candidate;
+   const edit=prepareCreaseEdit(state.lines,[...state.lines,{a,b,type}],[],{
+    overwrite:state.overwriteLines,autoSplit:state.autoSplit,boundaryEdges:edges});
+   if(!edit.ok||!canChangeLines(edit.lines))continue;
+   const after=checkTheorems(edit.lines,['M','K'],sheets,{sheetIndices:indices});
+   candidates.push({...candidate,impact:repairImpact(before,after)});
+  }
+  plan={reason:candidates.length?'ready':'noSingle',candidates};
+ }
+ repairPlanCache={report:cache.report,origin,settings:state.paperSettings,active:state.activePaperIndex,outside:state.allowOutside,overwrite:state.overwriteLines,autoSplit:state.autoSplit,plan};
  return plan;
 }
 const snapshot=()=>({lines:copy(state.lines),paper:copy(state.paper),papers:copy(state.papers),paperGrids:copy(state.paperGrids),paperSettings:copy(state.paperSettings),activePaperIndex:state.activePaperIndex});
 export function record(){state.undo.push(snapshot());if(state.undo.length>100)state.undo.shift();state.redo=[];}
-export function replaceLines(next,selection=[]){if(!protectedMaterialUnchanged(state.lines,next,state.papers,state.paperSettings))return false;record();state.lines=next;state.selected=new Set(selection.filter(selectableLine));state.pending=null;refreshAnalysis();return true;}
+export function replaceLines(next,selection=[]){if(!protectedMaterialUnchanged(state.lines,next,state.papers,state.paperSettings))return false;record();state.lines=next;state.selected=new Set(selection.filter(selectableLine));state.pending=null;refreshAnalysis(true);return true;}
 export function choosePaper(index){
  if(index===state.activePaperIndex)return true;
  if(!selectPaperIndex(index))return false;

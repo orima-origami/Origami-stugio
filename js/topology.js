@@ -1,9 +1,9 @@
 // Incremental intersection splitting and overlap checks.
 // Only pairs involving a newly created or geometrically changed line are
 // considered. Unrelated old intersections retain their original structure.
-import {EPS,dist,sub,cross,unit,dot,intersection,lineDist,param,segments,line,lerp,clamp,sameLine} from './geometry.js?v=2.9.3';
+import {EPS,dist,sub,cross,unit,dot,intersection,lineDist,param,segments,line,lerp,clamp,sameLine} from './geometry.js?v=2.9.4';
 
-import {buildSpatialIndex,lineBox,pointBuckets,boxesTouch} from './spatial-index.js?v=2.9.3';
+import {buildSpatialIndex,lineBox,pointBuckets,boxesTouch} from './spatial-index.js?v=2.9.4';
 // Length of the common collinear interval. Merely sharing an endpoint is OK.
 export function overlapLength(a,b){
  const direction=unit(sub(a.b,a.a));
@@ -134,4 +134,17 @@ export function prepareGeometryEdit(lines,changedIndices,{autoSplit=false,select
  }
  if(!autoSplit)return {ok:true,lines,selection:[...selected],splitCount:0};
  return withCuts(lines,cuts,selected);
+}
+
+// Shared by actual drawing and the non-mutating theorem repair forecast.
+export function prepareCreaseEdit(source,next,selection=[],{overwrite=false,autoSplit=false,boundaryEdges=[]}={}){
+ const original=new Set(source);
+ let changed=next.flatMap((l,i)=>original.has(l)?[]:[i]),overwrittenCount=0;
+ if(overwrite){
+  const r=prepareOverwrite(next,changed,{selection});
+  if(!r.ok)return r;
+  next=r.lines;changed=r.changed;selection=r.selection;overwrittenCount=r.overwrittenCount;
+ }
+ const result=prepareGeometryEdit(next,changed,{autoSplit,selection,boundaryEdges});
+ return result.ok?{...result,overwrittenCount}:result;
 }

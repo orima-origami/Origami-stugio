@@ -1,26 +1,26 @@
-import {setText,localizedConfirm} from './i18n.js?v=2.9.3';
-import {lineIndex} from './spatial-index.js?v=2.9.3';
-import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines,visibleBoundary,repairOrigin,currentRepairPlan} from './state.js?v=2.9.3';
-import {pickRepairCandidate} from './repair.js?v=2.9.3';
-import * as g from './geometry.js?v=2.9.3';
-import {prepareGeometryEdit,prepareOverwrite,samePattern} from './topology.js?v=2.9.3';
-import {isMultiTool} from './multidivision.js?v=2.9.3';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.9.3';
-import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,repairVertexInfo,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.9.3';
-import * as v from './view.js?v=2.9.3';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.9.3';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.9.3';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.9.3';
-import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.9.3';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.9.3';
+import {setText,localizedConfirm} from './i18n.js?v=2.9.4';
+import {lineIndex} from './spatial-index.js?v=2.9.4';
+import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines,visibleBoundary,repairOrigin,currentRepairPlan} from './state.js?v=2.9.4';
+import {pickRepairCandidate} from './repair.js?v=2.9.4';
+import * as g from './geometry.js?v=2.9.4';
+import {prepareCreaseEdit,samePattern} from './topology.js?v=2.9.4';
+import {isMultiTool} from './multidivision.js?v=2.9.4';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.9.4';
+import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,repairVertexInfo,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.9.4';
+import * as v from './view.js?v=2.9.4';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.9.4';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.9.4';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.9.4';
+import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.9.4';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.9.4';
 const workArea=()=>g.workPaper(state.allowOutside);
 const inside=p=>g.inside(p,workArea());
 const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
 const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.9.3';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.9.3';
-import {nearestDomainAxis} from './paper-grid.js?v=2.9.3';
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.9.4';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.9.4';
+import {nearestDomainAxis} from './paper-grid.js?v=2.9.4';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -128,19 +128,13 @@ export function setAttribute(type){state.attribute=type;v.renderUI();}
 function finish(next,selection=[],msg='作図しました'){if(!replaceLines(next,selection)){v.clearPreview();status('ロック中・非表示の用紙の折り線を変更できません');return false;}v.clearPreview();v.render();status(msg);return true;}
 // Commit a geometric edit and all its intersection splits as one history step.
 function finishGeometry(next,selection=[],msg='作図しました',{overwrite=false}={}){
- const original=new Set(state.lines);
- let changed=next.flatMap((l,i)=>original.has(l)?[]:[i]), overwrittenCount=0;
  const reject=result=>{
   status(result.differentType?'異なる種類の線分と重複するため配置できません':'既存の線分と重複するため配置できません');
   return false;
  };
- if(overwrite){
-  const r=prepareOverwrite(next,changed,{selection});
-  if(!r.ok)return reject(r);
-  next=r.lines;changed=r.changed;selection=r.selection;overwrittenCount=r.overwrittenCount;
- }
- const result=prepareGeometryEdit(next,changed,{autoSplit:state.autoSplit,selection,boundaryEdges:visibleBoundary()});
+ const result=prepareCreaseEdit(state.lines,next,selection,{overwrite,autoSplit:state.autoSplit,boundaryEdges:visibleBoundary()});
  if(!result.ok)return reject(result);
+ const {overwrittenCount}=result;
  if(overwrittenCount&&samePattern(state.lines,result.lines)){
   state.pending=null;v.clearPreview();v.render();status('同じ線分のため変更はありません');
   return true;
@@ -653,7 +647,7 @@ function commitClick(raw){const tool=state.tool;
 function bisectorRay(b,raw){let d=b.dir;if(b.straight&&dot(sub(raw,b.origin),d)<0)d=mul(d,-1);return clip(b.origin,d,true,state.attribute);}
 function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};
  const candidate=repairHit(raw);
- if(candidate){v.ghost(candidate);v.mark(candidate.b);v.lengthLabel(candidate.a,candidate.b);return;}
+ if(candidate){v.renderRepairImpact(undefined,candidate);v.ghost(candidate);v.mark(candidate.b);v.lengthLabel(candidate.a,candidate.b);return;}
  if(tool==='repair'){const p=repairPoint(raw);if(p)v.mark(p);return;}if(isPaperTool(tool)){previewPaper(raw);return;}if(tool==='vertexMove'){previewVertex(raw);return;}if(!inside(raw)&&!['mergePoint','divide','ratio','split','select','multi','typeSelect','chain','delete'].includes(tool))return;if(tool==='mergePoint'){previewMergePoint(raw);return;}if(isMultiTool(tool)){previewMulti(raw);return;}
  if(tool==='typeSelect'||tool==='chain'){
   const hit=nearestLine(raw);
