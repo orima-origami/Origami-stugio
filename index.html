@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.9.2"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.9.3"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.9.2</span><span id="projectName" data-i18n-skip>無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.9.3</span><span id="projectName" data-i18n-skip>無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示" aria-controls="tools" aria-expanded="true" title="ツールパネル">☰</button>
   <button id="singleSelect" data-tool="select" aria-pressed="false" title="線分を1本選択">単一選択</button>
@@ -259,7 +259,7 @@
  <div class="dialogActions"><button id="exportCancel">キャンセル</button><button id="exportApply" class="primary" disabled>ファイル出力</button></div>
 </dialog>
 <script type="module">
-import('./js/main.js?v=2.9.2').catch(error => {
+import('./js/main.js?v=2.9.3').catch(error => {
   console.error('Origami Studio startup:', error);
   document.getElementById('status').textContent = '起動エラー / Startup error: ' + (error?.message || String(error));
 });
