@@ -291,3 +291,7 @@ html[lang^="zh"] .menu button,html[lang=ko] .menu button{white-space:normal;over
 #repairChoicePanel .analysisNav span{text-align:center;font-variant-numeric:tabular-nums}
 #repairChoicePanel .analysisNav button{min-height:44px}
 #repairApply{width:100%;margin:0 0 8px}
+
+#repairSearchOptions{margin:8px 0 12px;padding:8px 0;border-bottom:1px solid var(--border,#3d4653)}
+#repairSearchOptions summary{cursor:pointer;font-weight:650;padding:6px 0}
+#repairChoiceBreakdown{white-space:pre-line}

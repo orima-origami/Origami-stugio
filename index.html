@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.9.7"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.9.8"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.9.7</span><span id="projectName" data-i18n-skip>無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.9.8</span><span id="projectName" data-i18n-skip>無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示" aria-controls="tools" aria-expanded="true" title="ツールパネル">☰</button>
   <button id="singleSelect" data-tool="select" aria-pressed="false" title="線分を1本選択">単一選択</button>
@@ -83,7 +83,14 @@
   <div class="canvasControls"><button data-action="zoomOut" title="縮小" aria-label="縮小">−</button><button data-action="fit" id="zoomLabel" title="全体表示" aria-label="全体表示">100%</button><button data-action="zoomIn" title="拡大" aria-label="拡大">＋</button></div>
  </section>
  <aside id="settings">
-  <section class="section" id="context"><h2 id="activeTool">2点間の線分</h2><p id="toolHint"></p><p id="repairHint" hidden></p><p id="repairImpactHint" hidden></p><div id="repairChoicePanel" hidden>
+  <section class="section" id="context"><h2 id="activeTool">2点間の線分</h2><p id="toolHint"></p><details id="repairSearchOptions" hidden open><summary>解消案の探索対象</summary>
+  <label class="check"><input id="repairAdd" type="checkbox" checked>折り線追加</label>
+  <label class="check"><input id="repairFlip" type="checkbox" checked>山谷反転</label>
+  <label class="check"><input id="repairMixed" type="checkbox" checked>複数種類の組み合わせ</label>
+  <label class="check"><input id="repairDelete" type="checkbox">折り線削除</label>
+  <label class="check"><input id="repairAngle" type="checkbox">角度変更</label>
+  <p id="repairOverwriteNote" class="inputNote" hidden>山谷反転には重複上書きが必要です。</p>
+  </details><p id="repairHint" hidden></p><p id="repairImpactHint" hidden></p><div id="repairChoicePanel" hidden>
   <div class="analysisNav"><button id="repairPrevious" aria-label="前の解消案">‹</button><span id="repairChoicePosition"></span><button id="repairNext" aria-label="次の解消案">›</button></div>
   <p>構成線数 <strong id="repairChoiceCount"></strong></p><p id="repairChoiceBreakdown" hidden></p><button id="repairApply">この解消案を確定</button>
   </div><div id="paperOptions" hidden>
@@ -262,7 +269,7 @@
  <div class="dialogActions"><button id="exportCancel">キャンセル</button><button id="exportApply" class="primary" disabled>ファイル出力</button></div>
 </dialog>
 <script type="module">
-import('./js/main.js?v=2.9.7').catch(error => {
+import('./js/main.js?v=2.9.8').catch(error => {
   console.error('Origami Studio startup:', error);
   document.getElementById('status').textContent = '起動エラー / Startup error: ' + (error?.message || String(error));
 });
