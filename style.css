@@ -10,8 +10,7 @@ main{display:flex;flex:1;min-height:0;position:relative}#tools,#settings{backgro
 #snapOptions{padding-left:8px;border-left:1px solid var(--border);}
 #snapOptions:has(input:disabled){opacity:.55;}
 #snapTolerance{width:100%;accent-color:var(--accent);margin:3px 0 6px;}
-#snapToleranceValue,#repairWidthValue{float:right;color:var(--text);}
-#repairWidth{width:100%;min-height:32px;accent-color:var(--blue);}
+#snapToleranceValue{float:right;color:var(--text);}
 .vertexLegend{display:flex;gap:9px;color:var(--muted);font-size:11px;flex-wrap:wrap;}
 .vertexLegend span{display:flex;align-items:center;gap:5px;}
 .vertexLegend i{display:inline-block;width:7px;height:7px;background:#364455;border-radius:50%;border:1px solid #a8b5c5;}
@@ -279,7 +278,7 @@ html[lang^="zh"] .menu button,html[lang=ko] .menu button{white-space:normal;over
 #analysisPanel summary{font-weight:700}
 #analysisPanel #result{margin:0 0 8px;overflow-wrap:anywhere}
 #analysisPanel .inputNote{margin:8px 0;overflow-wrap:anywhere}
-#analysisPanel .analysisNav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:6px;margin:8px 0}
+#analysisPanel .analysisNav,#repairChoicePanel .analysisNav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:6px;margin:8px 0}
 #analysisPosition{text-align:center;font-variant-numeric:tabular-nums}
 #analysisPanel button{width:100%;min-height:42px;white-space:normal;overflow-wrap:anywhere}
 #analysisDetail,#analysisCounts{border-radius:6px;background:var(--bg);padding:4px 8px}
@@ -288,3 +287,7 @@ html[lang^="zh"] .menu button,html[lang=ko] .menu button{white-space:normal;over
 .analysisRow:last-child{border-bottom:0}
 .analysisName{font-size:11px;color:var(--muted)}
 .analysisValue{font-size:13px;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.5}
+
+#repairChoicePanel .analysisNav span{text-align:center;font-variant-numeric:tabular-nums}
+#repairChoicePanel .analysisNav button{min-height:44px}
+#repairApply{width:100%;margin:0 0 8px}

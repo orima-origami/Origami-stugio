@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.9.5"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#20252c"><title>Origami Studio</title><link rel="stylesheet" href="style.css?v=2.9.6"></head>
 <body>
 <header>
- <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.9.5</span><span id="projectName" data-i18n-skip>無題</span></div>
+ <div class="brand"><strong>ORIGAMI STUDIO</strong><span>V2.9.6</span><span id="projectName" data-i18n-skip>無題</span></div>
  <div class="headerActions">
   <button id="leftToggle" aria-label="ツール表示" aria-controls="tools" aria-expanded="true" title="ツールパネル">☰</button>
   <button id="singleSelect" data-tool="select" aria-pressed="false" title="線分を1本選択">単一選択</button>
@@ -83,8 +83,9 @@
   <div class="canvasControls"><button data-action="zoomOut" title="縮小" aria-label="縮小">−</button><button data-action="fit" id="zoomLabel" title="全体表示" aria-label="全体表示">100%</button><button data-action="zoomIn" title="拡大" aria-label="拡大">＋</button></div>
  </section>
  <aside id="settings">
-  <section class="section" id="context"><h2 id="activeTool">2点間の線分</h2><p id="toolHint"></p><p id="repairHint" hidden></p><p id="repairImpactHint" hidden></p><div id="repairOptions" hidden>
-  <label for="repairWidth">解消案線の太さ <output id="repairWidthValue">6 px</output></label><input id="repairWidth" type="range" min="2" max="12" value="6" step="1">
+  <section class="section" id="context"><h2 id="activeTool">2点間の線分</h2><p id="toolHint"></p><p id="repairHint" hidden></p><p id="repairImpactHint" hidden></p><div id="repairChoicePanel" hidden>
+  <div class="analysisNav"><button id="repairPrevious" aria-label="前の解消案">‹</button><span id="repairChoicePosition"></span><button id="repairNext" aria-label="次の解消案">›</button></div>
+  <p>構成線数 <strong id="repairChoiceCount"></strong></p><button id="repairApply">この解消案を確定</button>
   </div><div id="paperOptions" hidden>
   <p id="paperPieceCount" class="paperDimensions"></p><div id="paperSplitOptions" hidden><label for="paperSplitMethod">分離の基準</label><select id="paperSplitMethod"><option value="points">2点で指定</option><option value="line">既存線分を指定</option></select><p class="inputNote">指定直線で選択中の用紙を端から端まで分離します。</p></div>
   <div id="paperPlacementOptions" hidden><label for="paperPlacementSnap">移動・コピーのグリッド吸着</label><select id="paperPlacementSnap"><option value="step" selected>移動量をグリッド単位に</option><option value="vertex">頂点を固定グリッドに</option></select><p class="inputNote">用紙はタップで選択、ドラッグで配置。緑色は配置可能、赤色は配置不可。</p></div>
@@ -261,7 +262,7 @@
  <div class="dialogActions"><button id="exportCancel">キャンセル</button><button id="exportApply" class="primary" disabled>ファイル出力</button></div>
 </dialog>
 <script type="module">
-import('./js/main.js?v=2.9.5').catch(error => {
+import('./js/main.js?v=2.9.6').catch(error => {
   console.error('Origami Studio startup:', error);
   document.getElementById('status').textContent = '起動エラー / Startup error: ' + (error?.message || String(error));
 });
