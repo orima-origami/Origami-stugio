@@ -1,26 +1,26 @@
-import {setText,localizedConfirm} from './i18n.js?v=2.9.7';
-import {lineIndex} from './spatial-index.js?v=2.9.7';
-import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines,visibleBoundary,repairOrigin,displayedRepairPlan} from './state.js?v=2.9.7';
-import {pickRepairHit,repairSegments} from './repair.js?v=2.9.7';
-import * as g from './geometry.js?v=2.9.7';
-import {prepareCreaseEdit,samePattern} from './topology.js?v=2.9.7';
-import {isMultiTool} from './multidivision.js?v=2.9.7';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.9.7';
-import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,repairVertexInfo,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.9.7';
-import * as v from './view.js?v=2.9.7';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.9.7';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.9.7';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.9.7';
-import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.9.7';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.9.7';
+import {setText,localizedConfirm} from './i18n.js?v=2.9.8';
+import {lineIndex} from './spatial-index.js?v=2.9.8';
+import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines,visibleBoundary,repairOrigin,displayedRepairPlan} from './state.js?v=2.9.8';
+import {pickRepairHit,repairSegments,geometryRepair,prepareRepairEdit} from './repair.js?v=2.9.8';
+import * as g from './geometry.js?v=2.9.8';
+import {prepareCreaseEdit,samePattern} from './topology.js?v=2.9.8';
+import {isMultiTool} from './multidivision.js?v=2.9.8';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.9.8';
+import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,repairVertexInfo,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.9.8';
+import * as v from './view.js?v=2.9.8';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.9.8';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.9.8';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.9.8';
+import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.9.8';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.9.8';
 const workArea=()=>g.workPaper(state.allowOutside);
 const inside=p=>g.inside(p,workArea());
 const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
 const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.9.7';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.9.7';
-import {nearestDomainAxis} from './paper-grid.js?v=2.9.7';
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.9.8';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.9.8';
+import {nearestDomainAxis} from './paper-grid.js?v=2.9.8';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -188,8 +188,15 @@ function repairHit(raw){
 }
 function commitRepairCandidate(candidate){
  if(!displayedRepairPlan().candidates.includes(candidate))return false;
- const lines=repairSegments(candidate).map(l=>line(l.a,l.b,l.type));
- const ok=lines.length===1?addOne(lines[0]):finishDrawing([...state.lines,...lines],[],'複数線の解消案を確定しました');
+ let ok;
+ if(geometryRepair(candidate)){
+  const edit=prepareRepairEdit(state.lines,candidate,{overwrite:state.overwriteLines,autoSplit:state.autoSplit,boundaryEdges:visibleBoundary()});
+  if(!edit.ok){status('この解消案を確定できません');return false;}
+  ok=finish(edit.lines,[],'解消案を確定しました');
+ }else{
+  const lines=repairSegments(candidate).map(l=>line(l.a,l.b,l.type));
+  ok=lines.length===1?addOne(lines[0]):finishDrawing([...state.lines,...lines],[],'複数線の解消案を確定しました');
+ }
  if(ok&&candidate.partial)status('前川定理を解消しました。川崎定理の違反は残っています。');
  return ok;
 }

@@ -1,10 +1,10 @@
-import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.7';
-import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.7';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.7';
-import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.7';
-import {prepareCreaseEdit,splitBoundaryIntersections} from './topology.js?v=2.9.7';
-import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.7';
-import {repairCandidates,repairImpact,multiRepairCandidates,mixedRepairCandidates,prioritizeRepairGroups,repairSegments} from './repair.js?v=2.9.7';
+import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.8';
+import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.8';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.8';
+import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.8';
+import {splitBoundaryIntersections} from './topology.js?v=2.9.8';
+import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.8';
+import {repairCandidates,repairImpact,multiRepairCandidates,mixedRepairCandidates,prioritizeRepairGroups,geometryRepairCandidates,prioritizeGeometryAlternatives,prepareRepairEdit,repairSegments,REPAIR_OPTION_DEFAULTS} from './repair.js?v=2.9.8';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.
@@ -57,7 +57,7 @@ export function currentGridDomains(all=false){
 }
 export const state={
  get paper(){return getPaper();},set paper(value){setPaper(value);},get papers(){return getPapers();},get paperGrids(){return getGrids();},get paperSettings(){return getSettings();},gridMode:'paper',preservePaperShape:true,get activePaperIndex(){return getPaperIndex();},gridExtended:false,allowOutside:true,
- lines:[], selected:new Set(), undo:[], redo:[], tool:'draw', attribute:'M', pending:null, marks:[], analysisModes:[], analysisReports:{}, repairSuggestions:false,
+ lines:[], selected:new Set(), undo:[], redo:[], tool:'draw', attribute:'M', pending:null, marks:[], analysisModes:[], analysisReports:{}, repairSuggestions:false,...REPAIR_OPTION_DEFAULTS,
  projectId:null, projectName:'無題', grid:16, showGrid:true, snap:true,
  autoSplit:false, overwriteLines:true, alternateFolds:true, angleParts:3, perpParts:3, showConstructionPoints:true, showVertices:true, snapVertices:true, snapGrid:true, snapLines:true, gridAlways:true, snapTolerance:12, snapPriority:"balanced", showSnapTarget:true, angleSnap:true, angleStep:45, snapTarget:null, inputMode:'auto', lastPenAt:-Infinity, penDown:false,
  rangeTypes:['M','V','U'], rangeExpand:false, rangeHit:'cross', rangeMode:'replace', rangeRevision:0, chainSameType:false, chainMode:"straight", moveRangeOnly:false,
@@ -141,11 +141,13 @@ export function currentRepairPlan(){
  const origin=['draw','repair'].includes(state.tool)&&state.pending?.points?.[0];
  if(!origin||!state.repairSuggestions){repairChoice=0;return emptyRepair;}
  const cache=repairIndex();if(!cache)return emptyRepair;
- if(repairPlanCache?.report===cache.report&&repairPlanCache.origin===origin&&repairPlanCache.settings===state.paperSettings&&repairPlanCache.active===state.activePaperIndex&&repairPlanCache.outside===state.allowOutside&&repairPlanCache.overwrite===state.overwriteLines&&repairPlanCache.autoSplit===state.autoSplit)return repairPlanCache.plan;
+ const optionKey=Object.keys(REPAIR_OPTION_DEFAULTS).map(k=>Number(state[k])).join('');
+ const options={allowAdd:state.repairAdd,allowFlip:state.repairFlip&&state.overwriteLines,allowOverwrite:state.overwriteLines,allowMixed:state.repairMixed,allowDelete:state.repairDelete,allowAngle:state.repairAngle};
+ if(repairPlanCache?.report===cache.report&&repairPlanCache.origin===origin&&repairPlanCache.settings===state.paperSettings&&repairPlanCache.active===state.activePaperIndex&&repairPlanCache.outside===state.allowOutside&&repairPlanCache.overwrite===state.overwriteLines&&repairPlanCache.autoSplit===state.autoSplit&&repairPlanCache.optionKey===optionKey)return repairPlanCache.plan;
  const detail=nearestRepairDetail(origin,EPS);
  let plan;
  if(detail&&!allowedRepairVertex(detail))plan={reason:'protected',candidates:[]};
- else plan=repairCandidates(detail,detail?state.papers[detail.sheetIndex]:null,state.lines,{allowFlip:state.overwriteLines});
+ else plan=repairCandidates(detail,detail?state.papers[detail.sheetIndex]:null,state.lines,options);
  if(detail&&allowedRepairVertex(detail)&&plan.reason!=='valid'){
   const before=state.analysisReports;
   const indices=state.papers.map((_,i)=>i).filter(i=>state.paperSettings[i].visible);
@@ -153,14 +155,17 @@ export function currentRepairPlan(){
   const verify=proposals=>{
    const candidates=[];
    for(const candidate of proposals){
-    const lines=repairSegments(candidate).map(({a,b,type})=>({a,b,type}));
-    const edit=prepareCreaseEdit(state.lines,[...state.lines,...lines],[],{
+    const edit=prepareRepairEdit(state.lines,candidate,{
      overwrite:state.overwriteLines,autoSplit:state.autoSplit,boundaryEdges:edges});
     if(!edit.ok||!canChangeLines(edit.lines))continue;
     const after=checkTheorems(edit.lines,['M','K'],sheets,{sheetIndices:indices});
     const local=after.M.details.find(d=>d.sheetIndex===detail.sheetIndex&&dist(d.point,detail.point)<=EPS);
-    if(!local||local.maekawa!=='pass'||(!candidate.partial&&local.kawasaki!=='pass'))continue;
-    const partial=local.kawasaki!=='pass';
+    // Deleting a T branch can leave a continuous, unsplit straight
+    // crease. Its former intersection is then absent from the graph:
+    // geometryRepairCandidates already verified the two remaining rays.
+    const erasedVertex=!local&&repairSegments(candidate).some(l=>l.kind==='delete');
+    if(!erasedVertex&&(!local||local.maekawa!=='pass'||(!candidate.partial&&local.kawasaki!=='pass')))continue;
+    const partial=!erasedVertex&&local.kawasaki!=='pass';
     candidates.push({...candidate,partial,impact:repairImpact(before,after)});
    }
    return candidates;
@@ -170,19 +175,26 @@ export function currentRepairPlan(){
   // Otherwise offer complete multi-line groups first, preserving any useful
   // partial single-reversal alternatives in the navigator.
   if(!candidates.some(c=>!c.partial)){
-   const paper=state.papers[detail.sheetIndex],options={allowFlip:state.overwriteLines};
+   const paper=state.papers[detail.sheetIndex];
    const groups=prioritizeRepairGroups(verify([
     ...multiRepairCandidates(detail,paper,state.lines,options),
-    ...mixedRepairCandidates(detail,paper,state.lines,options)
+    ...(options.allowAdd&&options.allowFlip&&options.allowMixed?mixedRepairCandidates(detail,paper,state.lines,options):[])
    ]));
    if(groups.length)candidates=[...groups,...candidates];
+  }
+  // Geometry-changing options are opt-in and offered even when a simple
+  // addition or reversal is available. Do not silently hide these choices.
+  if(options.allowDelete||options.allowAngle){
+   const geometric=verify(geometryRepairCandidates(detail,state.papers[detail.sheetIndex],state.lines,options));
+   if(geometric.length)candidates=[...prioritizeGeometryAlternatives([...candidates.filter(c=>!c.partial),...geometric]),...candidates.filter(c=>c.partial)];
   }
   const reason=candidates.some(c=>c.segments)?'group':candidates.length?(candidates.every(c=>c.partial)?'partial':'ready'):plan.candidates.length?'noSingle':plan.reason;
   plan={reason,candidates};
  }
- if(plan.reason==='noSingle'&&detail?.kawasaki==='fail'&&detail.degree%2===0)plan={...plan,reason:'needsGeometry'};
+ if(plan.reason==='noSingle'&&!options.allowAdd&&!options.allowFlip&&!options.allowDelete&&!options.allowAngle)plan={...plan,reason:'disabled'};
+ if(plan.reason==='noSingle'&&detail?.kawasaki==='fail'&&detail.degree%2===0&&!options.allowAngle&&!options.allowDelete)plan={...plan,reason:'needsGeometry'};
  repairChoice=0;
- repairPlanCache={report:cache.report,origin,settings:state.paperSettings,active:state.activePaperIndex,outside:state.allowOutside,overwrite:state.overwriteLines,autoSplit:state.autoSplit,plan};
+ repairPlanCache={report:cache.report,origin,settings:state.paperSettings,active:state.activePaperIndex,outside:state.allowOutside,overwrite:state.overwriteLines,autoSplit:state.autoSplit,optionKey,plan};
  return plan;
 }
 // Only one alternative group is exposed to drawing/hit testing at a time.

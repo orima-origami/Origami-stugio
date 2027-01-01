@@ -1,16 +1,17 @@
-import {setText,captureStatic,setLanguage,getSourceText} from './i18n.js?v=2.9.7';
-import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.9.7';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.9.7';
-import {state,history,toggleAnalysis,clearAnalysis,changePaperSettings,toggleRepairSuggestions,stepRepairChoice} from './state.js?v=2.9.7';
-import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.9.7';
-import * as v from './view.js?v=2.9.7';
-import * as t from './tools.js?v=2.9.7';
-import {setMultiCount} from './multi-tool.js?v=2.9.7';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.9.7';
-import * as s from './storage.js?v=2.9.7';
-import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.9.7';
-import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.9.7';
-import {bindInput,inputStatus} from './input.js?v=2.9.7';
+import {REPAIR_OPTION_DEFAULTS} from './repair.js?v=2.9.8';
+import {setText,captureStatic,setLanguage,getSourceText} from './i18n.js?v=2.9.8';
+import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.9.8';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.8';
+import {state,history,toggleAnalysis,clearAnalysis,changePaperSettings,toggleRepairSuggestions,stepRepairChoice} from './state.js?v=2.9.8';
+import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.9.8';
+import * as v from './view.js?v=2.9.8';
+import * as t from './tools.js?v=2.9.8';
+import {setMultiCount} from './multi-tool.js?v=2.9.8';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.9.8';
+import * as s from './storage.js?v=2.9.8';
+import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.9.8';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.9.8';
+import {bindInput,inputStatus} from './input.js?v=2.9.8';
 captureStatic();setText($('status'),'起動中…');
 function theorem(mode){
  const on=toggleAnalysis(mode);if(on===null)return;
@@ -136,6 +137,10 @@ if ($('overwriteLines')) $('overwriteLines').onchange=()=>{
  state.overwriteLines=$('overwriteLines').checked;
  v.clearPreview();v.renderRepairGuides();s.saveSettings();
  status('作図時の重複上書き：'+(state.overwriteLines?'ON':'OFF'));
+};
+for(const id of Object.keys(REPAIR_OPTION_DEFAULTS))if($(id))$(id).onchange=()=>{
+ const checked=$(id).checked;cancelInputGesture();state[id]=checked;state.rangeRevision++;
+ v.clearPreview();s.saveSettings();
 };
 for(const [id,delta] of [['repairPrevious',-1],['repairNext',1]])if($(id))$(id).onclick=()=>{
  cancelInputGesture();if(stepRepairChoice(delta))v.clearPreview();

@@ -681,6 +681,16 @@ FOLDの面データが多すぎます	Too much FOLD face data.
 頂点周囲の角度	Angles around vertex
 前川定理の判定を解除しました	Maekawa theorem check disabled.
 川崎定理の判定を解除しました	Kawasaki theorem check disabled.
+解消案の探索対象	Search methods
+折り線追加	Add creases
+複数種類の組み合わせ	Combine different edit types
+折り線削除	Delete creases
+角度変更	Change crease angles
+山谷反転には重複上書きが必要です。	Reversing folds requires overlap overwrite.
+灰色の破線と×印は削除・角度変更前の線。候補のタップまたは確定ボタンで適用します。	Gray dashed lines with × indicate deletion or the former position. Tap a suggestion or Apply to confirm.
+探索対象を1つ以上有効にしてください。	Enable at least one search method.
+この解消案を確定できません	Could not apply this repair.
+解消案を確定しました	Applied the repair
 `;
 
 export const englishTemplates = `{0#}本	{0} lines
@@ -793,4 +803,5 @@ CP {0#}行目の線種または座標が不正です	Invalid line type or coordi
 半透明の橙・紫の丸：候補確定後に新たに発生する定理違反。	Translucent orange and purple circles: new theorem violations predicted after applying a suggestion.
 新たな定理違反の予測：なし（局所判定）	No new theorem violations predicted (local checks).
 追加 {0#}本 ／ 山谷反転 {1#}本	Add {0} / Reverse {1}
+削除 {0#}本 ／ 角度変更 {1#}本	Delete {0} / Change angle {1}
 `;

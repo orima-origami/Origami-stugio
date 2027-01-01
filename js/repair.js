@@ -1,12 +1,13 @@
 // Single- and multi-crease local remedies, including explicitly labelled partial repairs. A solution at the chosen vertex
 // is NOT a proof of global flat-foldability or of the remote endpoint.
-import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.7';
-import {pointBuckets} from './spatial-index.js?v=2.9.7';
-import {overlapLength} from './topology.js?v=2.9.7';
+import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param,lerp,clamp} from './geometry.js?v=2.9.8';
+import {pointBuckets} from './spatial-index.js?v=2.9.8';
+import {overlapLength,prepareCreaseEdit} from './topology.js?v=2.9.8';
 const TAU=2*Math.PI;
 export const REPAIR_WIDTH=4;
 export const MAX_REPAIR_GROUPS=12;
 export const MAX_REPAIR_LINES=4;
+export const REPAIR_OPTION_DEFAULTS=Object.freeze({repairAdd:true,repairFlip:true,repairMixed:true,repairDelete:false,repairAngle:false});
 // A new ray in gap i splits it into x and gap(i)-x. Start the alternating
 // sum from the left bounding ray: sum = x + oppositeGapSum = pi.
 // Rotating the start one place exchanges the two complementary gap sums.
@@ -54,22 +55,22 @@ const opposite=type=>type==='M'?'V':'M';
 // Return distinct candidate segments. Additions satisfy both local tests;
 // a flip may fix Maekawa alone if angles still violate Kawasaki. Do not
 // label an intermediate improvement as a complete solution.
-export function repairCandidates(detail,paper,source,{allowFlip=true}={}){
+export function repairCandidates(detail,paper,source,{allowFlip=true,allowAdd=true,allowOverwrite=allowFlip}={}){
  if(!detail)return {reason:'notVertex',candidates:[]};
  if(detail.ambiguous&&(!allowFlip||detail.ambiguous!==1||detail.degree%2))return {reason:'conflict',candidates:[]};
  if(detail.maekawa==='pass'&&detail.kawasaki==='pass')return {reason:'valid',candidates:[]};
  const {point:origin,rays}=detail,delta=detail.mountain-detail.valley,candidates=[];
- if(rays.length%2===1){
+ if(rays.length%2===1&&allowAdd){
   const types=['M','V'].filter(type=>Math.abs(delta+(type==='M'?1:-1))===2);
   for(const angle of insertionAngles(rays))for(const type of types){
    const endpoint=firstEndpoint(origin,angle,paper,source,type);
    if(!endpoint)continue;
    const a=line(origin,endpoint,type),d=sub(a.b,a.a),actualAngle=(Math.atan2(d.y,d.x)+TAU)%TAU;
    if(!locallyValid([...rays,{angle:actualAngle,type}]))continue;
-   if(source.some(l=>(!allowFlip||l.type==='M'||l.type==='V')&&overlapLength(a,l)>EPS))continue;
+   if(source.some(l=>(!allowOverwrite||l.type==='M'||l.type==='V')&&overlapLength(a,l)>EPS))continue;
    candidates.push({...a,kind:'add'});
   }
- }else if(allowFlip&&detail.maekawa!=='pass'){
+ }else if(rays.length%2===0&&allowFlip&&detail.maekawa!=='pass'){
   for(const [i,r] of rays.entries()){
    // Resolve a single actual overlap by selecting its M/V assignment;
    // other rays cannot remove the ambiguous assignment.
@@ -150,7 +151,7 @@ function candidateKey(segments){
 // Fully valid groups of 2–4 folds, considered only when no complete single
 // suggestion survives the actual-edit check. Additional rays stop at actual
 // fold features. Mixed groups are searched separately to preserve variety.
-export function multiRepairCandidates(detail,paper,source,{allowFlip=true}={}){
+export function multiRepairCandidates(detail,paper,source,{allowFlip=true,allowAdd=true,allowOverwrite=allowFlip}={}){
  if(!detail||detail.ambiguous||detail.maekawa==='pass'&&detail.kawasaki==='pass')return [];
  const {point:origin,rays}=detail,delta=detail.mountain-detail.valley;
  const result=[],seen=new Set();
@@ -176,9 +177,10 @@ export function multiRepairCandidates(detail,paper,source,{allowFlip=true}={}){
   }
   return result;
  }
+ if(!allowAdd)return [];
  const seeds=seedDirections(rays);
  const sourceAngles=rays.map(r=>r.angle);
- const candidateSegment=additionSegments(origin,paper,source,allowFlip);
+ const candidateSegment=additionSegments(origin,paper,source,allowOverwrite);
  // n+k must be even. Try fewer new folds first; 2, 3 or 4.
  for(let k=2;k<=MAX_REPAIR_LINES;k++){
   if((rays.length+k)%2)continue;
@@ -283,10 +285,148 @@ export function prioritizeRepairGroups(groups){
  }
  return chosen.sort(score);
 }
+// Subtract exactly the analyzed incident interval, not the entire source
+// stroke. The source may be unsplit, reversed or made of several pieces.
+// Only real folding material of the specified attribute is removed.
+export function subtractRepairRay(source,target){
+ const length=dist(target.a,target.b);
+ if(length<EPS||!['M','V'].includes(target.type))return null;
+ const result=[],coverage=[];
+ for(const l of source){
+  if(l.type!==target.type||overlapLength(l,target)<=EPS){result.push(l);continue;}
+  const size=dist(l.a,l.b);
+  const lo=clamp(Math.min(param(target.a,l),param(target.b,l))),hi=clamp(Math.max(param(target.a,l),param(target.b,l)));
+  const p=lerp(l.a,l.b,lo),q=lerp(l.a,l.b,hi);
+  coverage.push([Math.min(param(p,target),param(q,target)),Math.max(param(p,target),param(q,target))]);
+  if(lo*size>EPS)result.push(line(l.a,p,l.type));
+  if((1-hi)*size>EPS)result.push(line(q,l.b,l.type));
+ }
+ coverage.sort((a,b)=>a[0]-b[0]);let end=0;
+ for(const [lo,hi] of coverage){
+  if((lo-end)*length>EPS)return null;
+  end=Math.max(end,hi);
+ }
+ return (1-end)*length<=EPS?result:null;
+}
+// The exact same transformation is used for forecasting and committing.
+// Remainders are part of the base, so removing a ray cannot provoke
+// incidental overwrites or auto-splits of unrelated historical edges.
+export function prepareRepairEdit(source,candidate,options={}){
+ const edits=repairSegments(candidate);let base=source;
+ for(const l of edits){
+  const target=l.kind==='delete'?l:l.kind==='angle'?l.previous:null;
+  if(!target)continue;
+  base=subtractRepairRay(base,target);
+  if(!base)return {ok:false};
+ }
+ const angles=edits.filter(l=>l.kind==='angle');
+ // Relocated creases may not overwrite unrelated material, including guides.
+ if(angles.some(l=>base.some(b=>overlapLength(l,b)>EPS)))return {ok:false};
+ const additions=edits.filter(l=>l.kind!=='delete').map(l=>line(l.a,l.b,l.type));
+ return prepareCreaseEdit(base,[...base,...additions],[],options);
+}
+export function geometryRepair(candidate){
+ return repairSegments(candidate).some(l=>l.kind==='delete'||l.kind==='angle');
+}
+// Expose the former angle location separately for drawing and hit testing;
+// it is not a second edit and must not count towards the operation total.
+export function repairDisplaySegments(candidate){
+ return repairSegments(candidate).flatMap(l=>l.kind==='angle'?[{...l.previous,kind:'angle-old'},l]:[l]);
+}
+// Search modest geometric changes only: one/two adjacent deletions or
+// one rotated incident ray. An optional one-ray reversal may accompany
+// either, if the resulting angular arrangement and assignment both pass.
+// Never erase the whole vertex; at least two real rays must remain.
+export function geometryRepairCandidates(detail,paper,source,{allowDelete=false,allowAngle=false,allowFlip=false,allowMixed=true}={}){
+ if(!detail||detail.ambiguous||detail.maekawa==='pass'&&detail.kawasaki==='pass')return [];
+ const {point:origin,rays}=detail;
+ const deletions=[],rotations=[],seen=new Set();
+ const asRay=r=>line(origin,r.end,r.type);
+ const usable=r=>r.end&&dist(origin,r.end)>EPS&&['M','V'].includes(r.type);
+ function accept(dest,edits,updated){
+  if(dest.length>=MAX_REPAIR_GROUPS||!locallyValid(updated))return;
+  const key=edits.map(l=>[l.kind,l.type,Math.round(angleOf(l)*1e7),l.previous?Math.round(angleOf(l.previous)*1e7):''].join(':')).sort().join('|');
+  if(seen.has(key))return;
+  seen.add(key);dest.push(group(edits));
+ }
+ function addWithOptionalFlip(dest,edits,updated,eligible){
+  if(locallyValid(updated)){accept(dest,edits,updated);return;}
+  if(!allowFlip||!allowMixed)return;
+  let attempted=0;
+  for(let i=0;i<updated.length&&dest.length<MAX_REPAIR_GROUPS;i++){
+   const r=updated[i];if(!eligible.includes(r)||!usable(r))continue;
+   if(++attempted>48)break;
+   const type=opposite(r.type),next=updated.map((x,j)=>i===j?{...x,type}:x);
+   if(locallyValid(next))accept(dest,[...edits,{...asRay(r),type,kind:'flip'}],next);
+  }
+ }
+ if(allowDelete){
+  const count=rays.length%2?1:2;
+  if(rays.length-count>=2){
+   const eligible=rays.map((r,i)=>usable(r)?i:-1).filter(i=>i>=0);
+   let attempts=0;
+   for(const ids of combinations(eligible,count)){
+    if(++attempts>120||deletions.length>=MAX_REPAIR_GROUPS)break;
+    const remaining=rays.filter((r,i)=>!ids.includes(i));
+    const edits=ids.map(i=>({...asRay(rays[i]),kind:'delete'}));
+    addWithOptionalFlip(deletions,edits,remaining,remaining);
+   }
+  }
+ }
+ if(allowAngle&&detail.kawasaki==='fail'&&rays.length>=2&&rays.length%2===0){
+  // Select candidate directions mathematically, try the smallest rotations
+  // first, and look for the nearest fold or sheet boundary as the new end.
+  const proposals=[];
+  for(const [i,r] of rays.slice(0,48).entries()){
+   if(!usable(r))continue;
+   const remaining=rays.filter((_,j)=>j!==i);
+   for(const angle of insertionAngles(remaining)){
+    const change=angleDistance(angle,r.angle);
+    if(change<1e-7||!distinct(angle,remaining.map(x=>x.angle)))continue;
+    proposals.push({r,remaining,angle,change});
+   }
+  }
+  proposals.sort((a,b)=>a.change-b.change);
+  const bases=new Map();
+  for(const {r,remaining,angle} of proposals.slice(0,120)){
+   if(rotations.length>=MAX_REPAIR_GROUPS)break;
+   const previous=asRay(r);
+   if(!bases.has(r))bases.set(r,subtractRepairRay(source,previous));
+   const base=bases.get(r);if(!base)continue;
+   const endpoint=firstEndpoint(origin,angle,paper,base,r.type);
+   if(!endpoint)continue;
+   const moved={...line(origin,endpoint,r.type),kind:'angle',previous};
+   if(base.some(l=>overlapLength(moved,l)>EPS))continue;
+   const updated=[...remaining,{angle:angleOf(moved),type:r.type,end:endpoint}];
+   addWithOptionalFlip(rotations,[moved],updated,remaining);
+  }
+ }
+ return [...deletions,...rotations];
+}
+// Explicitly opted-in destructive alternatives must be reachable even
+// when a valid non-destructive single line or many pure groups exist.
+// On equal impact and size, keep non-destructive edits ahead of them.
+export function prioritizeGeometryAlternatives(candidates){
+ const edits=c=>repairSegments(c);
+ const score=(a,b)=>a.impact.newMarks.length-b.impact.newMarks.length
+  ||edits(a).length-edits(b).length
+  ||b.impact.resolvedMarks.length-a.impact.resolvedMarks.length
+  ||Number(geometryRepair(a))-Number(geometryRepair(b));
+ const ranked=[...candidates].sort(score),chosen=ranked.slice(0,MAX_REPAIR_GROUPS);
+ const predicates=[c=>!geometryRepair(c),c=>edits(c).some(l=>l.kind==='delete'),c=>edits(c).some(l=>l.kind==='angle')];
+ // Reserve one best representative of each available category.
+ const reserved=predicates.map(fn=>ranked.find(fn)).filter(Boolean);
+ for(const r of reserved){
+  if(chosen.includes(r))continue;
+  let i=chosen.length-1;while(i>=0&&reserved.includes(chosen[i]))i--;
+  if(i>=0)chosen[i]=r;
+ }
+ return chosen.sort(score);
+}
 // Hit only the displayed group. Endpoints take priority and the shared
 // origin never applies a candidate. Return the actual hit member for hover.
 export function pickRepairHit(candidates,raw,radius){
- const entries=candidates.flatMap(candidate=>repairSegments(candidate).map(segment=>({candidate,segment})));
+ const entries=candidates.flatMap(candidate=>repairDisplaySegments(candidate).map(segment=>({candidate,segment})));
  let hit=null,best=radius;
  for(const entry of entries){
   const l=entry.segment,d=dist(raw,l.b);
