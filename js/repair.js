@@ -1,13 +1,12 @@
-// Single-crease local remedies, including explicitly labelled partial repairs. A solution at the chosen vertex
+// Single- and multi-crease local remedies, including explicitly labelled partial repairs. A solution at the chosen vertex
 // is NOT a proof of global flat-foldability or of the remote endpoint.
-import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.5';
-import {pointBuckets} from './spatial-index.js?v=2.9.5';
-import {overlapLength} from './topology.js?v=2.9.5';
+import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.6';
+import {pointBuckets} from './spatial-index.js?v=2.9.6';
+import {overlapLength} from './topology.js?v=2.9.6';
 const TAU=2*Math.PI;
-export const DEFAULT_REPAIR_WIDTH=6;
-export function normalizeRepairWidth(value,fallback=DEFAULT_REPAIR_WIDTH){
- return Number.isFinite(value)?Math.max(2,Math.min(12,Math.round(value))):fallback;
-}
+export const REPAIR_WIDTH=4;
+export const MAX_REPAIR_GROUPS=12;
+export const MAX_REPAIR_LINES=4;
 // A new ray in gap i splits it into x and gap(i)-x. Start the alternating
 // sum from the left bounding ray: sum = x + oppositeGapSum = pi.
 // Rotating the start one place exchanges the two complementary gap sums.
@@ -89,25 +88,127 @@ export function repairCandidates(detail,paper,source,{allowFlip=true}={}){
  }
  return {reason:candidates.length?(candidates.every(c=>c.partial)?'partial':'ready'):detail.ambiguous?'conflict':'noSingle',candidates};
 }
-// Hit the exact displayed candidate, including the segment interior and
-// its endpoint marker. Endpoints take priority. Do not select an arbitrary
-// ray where candidates share the start; short rays remain selectable via
-// their endpoints. The radius is in paper coordinates (fixed CSS hit area).
-export function pickRepairCandidate(candidates,raw,radius){
+// A group is an atomic alternative. Retain a/b/type on single suggestions.
+export const repairSegments=candidate=>candidate.segments||[candidate];
+const group=segments=>({kind:'group',segments});
+const angleOf=l=>{const d=sub(l.b,l.a);return (Math.atan2(d.y,d.x)+TAU)%TAU;};
+const normAngle=a=>(a%TAU+TAU)%TAU;
+const angleDistance=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+const distinct=(a,angles)=>angles.every(b=>angleDistance(a,b)>1e-7);
+// Prefer meaningful geometric directions before bounded gap samples.
+// The final added direction is solved exactly by insertionAngles.
+function seedDirections(rays){
+ const angles=rays.map(r=>r.angle).sort((a,b)=>a-b),seeds=[];
+ const push=a=>{a=normAngle(a);if(distinct(a,angles)&&distinct(a,seeds))seeds.push(a);};
+ for(const a of angles)push(a+Math.PI);
+ for(let i=0;i<8;i++)push(i*Math.PI/4);
+ const gaps=angles.map((a,i)=>({a,gap:(i===angles.length-1?angles[0]+TAU:angles[i+1])-a})).sort((a,b)=>b.gap-a.gap);
+ for(const {a,gap} of gaps)push(a+gap/2);
+ for(const {a,gap} of gaps){push(a+gap/3);push(a+gap*2/3);}
+ return seeds.slice(0,24);
+}
+// Bounded combinations, never enumerate exponential full ray assignments.
+function* combinations(items,n,start=0,prefix=[]){
+ if(n===0){yield prefix;return;}
+ for(let i=start;i<=items.length-n;i++)yield* combinations(items,n-1,i+1,[...prefix,items[i]]);
+}
+function* typeAssignments(n,mountains){
+ if(n===0){if(mountains===0)yield [];return;}
+ if(mountains>0)for(const tail of typeAssignments(n-1,mountains-1))yield ['M',...tail];
+ if(n>mountains)for(const tail of typeAssignments(n-1,mountains))yield ['V',...tail];
+}
+function typeCounts(n,delta){
+ return [...new Set([-2,2].map(target=>(target-delta+n)/2).filter(m=>Number.isInteger(m)&&m>=0&&m<=n))];
+}
+// Fully valid groups of 2–4 folds, considered only when no complete single
+// suggestion survives the actual-edit check. Mixed addition/reversal search
+// is deliberately deferred. Additional rays stop at actual fold features.
+export function multiRepairCandidates(detail,paper,source,{allowFlip=true}={}){
+ if(!detail||detail.ambiguous||detail.maekawa==='pass'&&detail.kawasaki==='pass')return [];
+ const {point:origin,rays}=detail,delta=detail.mountain-detail.valley;
+ const result=[],seen=new Set();
+ function accept(segments,updated){
+  if(result.length>=MAX_REPAIR_GROUPS||!locallyValid(updated))return;
+  const key=segments.map(l=>[Math.round(angleOf(l)*1e6),l.type].join(':')).sort().join('|');
+  if(seen.has(key))return;
+  seen.add(key);result.push(group(segments));
+ }
+ // Correct assignment alone if angles already satisfy Kawasaki. Do not
+ // offer unnecessary extra creases in lieu of disabling overwrite.
+ if(detail.kawasaki==='pass'){
+  if(!allowFlip||detail.maekawa==='pass')return [];
+  const count=(Math.abs(delta)-2)/2;
+  const n=delta===0?1:count;
+  if(!Number.isInteger(n)||n<2||n>MAX_REPAIR_LINES)return [];
+  const from=delta>0?'M':'V',type=opposite(from);
+  const indices=rays.map((r,i)=>r.type===from&&r.end&&dist(origin,r.end)>EPS?i:-1).filter(i=>i>=0);
+  for(const ids of combinations(indices,n)){
+   const segments=ids.map(i=>({...line(origin,rays[i].end,type),kind:'flip'}));
+   const updated=rays.map((r,i)=>ids.includes(i)?{...r,type}:r);
+   accept(segments,updated);if(result.length>=MAX_REPAIR_GROUPS)break;
+  }
+  return result;
+ }
+ const seeds=seedDirections(rays);
+ const sourceAngles=rays.map(r=>r.angle);
+ // Cache clipping by direction, not assignment; rays of different types
+ // hit the same geometric endpoint. Bound attempts even for high degree.
+ const endpointCache=new Map();
+ const candidateSegment=(a,type)=>{
+  const key=Math.round(a*1e8);
+  if(!endpointCache.has(key)){
+   if(endpointCache.size>=160)return null;
+   const p=firstEndpoint(origin,a,paper,source,'M');
+   if(!p){endpointCache.set(key,null);return null;}
+   const l=line(origin,p,'M');
+   endpointCache.set(key,source.some(x=>(!allowFlip||x.type==='M'||x.type==='V')&&overlapLength(l,x)>EPS)?null:l);
+  }
+  const l=endpointCache.get(key);
+  return l?{...l,type,kind:'add'}:null;
+ };
+ // n+k must be even. Try fewer new folds first; 2, 3 or 4.
+ for(let k=2;k<=MAX_REPAIR_LINES;k++){
+  if((rays.length+k)%2)continue;
+  const counts=typeCounts(k,delta);if(!counts.length)continue;
+  let trials=0;
+  for(const prefix of combinations(seeds,k-1)){
+   if(++trials>120)break;
+   const odd=[...rays,...prefix.map(angle=>({angle,type:'M'}))];
+   for(const final of insertionAngles(odd)){
+    if(!distinct(final,[...sourceAngles,...prefix]))continue;
+    const angles=[...prefix,final].sort((a,b)=>a-b);
+    // Avoid clipping each assignment if the set of rays is invalid.
+    for(const m of counts)for(const types of typeAssignments(k,m)){
+     const segments=angles.map((a,i)=>candidateSegment(a,types[i]));
+     if(segments.some(l=>!l))continue;
+     accept(segments,[...rays,...segments.map(l=>({angle:angleOf(l),type:l.type}))]);
+     if(result.length>=MAX_REPAIR_GROUPS)return result;
+    }
+   }
+  }
+  if(result.length)break;
+ }
+ return result;
+}
+// Hit only the displayed group. Endpoints take priority and the shared
+// origin never applies a candidate. Return the actual hit member for hover.
+export function pickRepairHit(candidates,raw,radius){
+ const entries=candidates.flatMap(candidate=>repairSegments(candidate).map(segment=>({candidate,segment})));
  let hit=null,best=radius;
- for(const candidate of candidates){
-  const d=dist(raw,candidate.b);
-  if(d<=best&&d<dist(raw,candidate.a)&&(!hit||d<best)){hit=candidate;best=d;}
+ for(const entry of entries){
+  const l=entry.segment,d=dist(raw,l.b);
+  if(d<=best&&d<dist(raw,l.a)&&(!hit||d<best)){hit=entry;best=d;}
  }
  if(hit)return hit;
- for(const candidate of candidates){
-  const length=dist(candidate.a,candidate.b),t=param(raw,candidate);
-  if(t<=0||t>=1||t*length<=radius||dist(raw,candidate.a)<=radius)continue;
-  const d=lineDist(raw,candidate);
-  if(d<=best&&(!hit||d<best)){hit=candidate;best=d;}
+ for(const entry of entries){
+  const l=entry.segment,length=dist(l.a,l.b),t=param(raw,l);
+  if(t<=0||t>=1||t*length<=radius||dist(raw,l.a)<=radius)continue;
+  const d=lineDist(raw,l);
+  if(d<=best&&(!hit||d<best)){hit=entry;best=d;}
  }
  return hit;
 }
+export const pickRepairCandidate=(candidates,raw,radius)=>pickRepairHit(candidates,raw,radius)?.candidate??null;
 
 // Analyse violations by theorem AND sheet, with the geometry tolerance.
 // A vertex that already fails M but starts failing K gains a K mark only.

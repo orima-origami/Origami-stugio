@@ -1,11 +1,11 @@
 // Snap candidates are expressed in paper coordinates. The tolerance is in
 // screen CSS pixels, so zooming never changes the physical hit radius.
-import {state,gridSnapEnabled,currentGridDomains,visibleLines,visibleLineEntries,visibleBoundary,visiblePoint} from './state.js?v=2.9.5';
-import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper,clip} from './geometry.js?v=2.9.5';
+import {state,gridSnapEnabled,currentGridDomains,visibleLines,visibleLineEntries,visibleBoundary,visiblePoint} from './state.js?v=2.9.6';
+import {SIZE,EPS,pt,dist,add,sub,lerp,project,lineDist,intersection,param,inside,bound,boundary,contentBounds,validWorkPoint,workPaper,clip} from './geometry.js?v=2.9.6';
 
-import {nearestDomainPoint,domainCrossings,domainContains,domainsAt,nearbyDomainCrossings} from './paper-grid.js?v=2.9.5';
+import {nearestDomainPoint,domainCrossings,domainContains,domainsAt,nearbyDomainCrossings} from './paper-grid.js?v=2.9.6';
 
-import {buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.5';
+import {buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.6';
 
 // Keep a few recent immutable sources, including the active drag targets.
 // A settings or paper change must invalidate even unchanged crease arrays.

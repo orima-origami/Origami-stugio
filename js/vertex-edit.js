@@ -1,7 +1,7 @@
 // Vertex edits deform incident creases, never the paper outline.
 // Use geometric epsilon for incidence, not the screen-space hit radius.
-import {EPS,dist,lineDist,validWorkPoint,inside,workPaper,pt} from './geometry.js?v=2.9.5';
-import {prepareGeometryEdit} from './topology.js?v=2.9.5';
+import {EPS,dist,lineDist,validWorkPoint,inside,workPaper,pt} from './geometry.js?v=2.9.6';
+import {prepareGeometryEdit} from './topology.js?v=2.9.6';
 
 export function inspectVertex(source,origin){
  if(!validWorkPoint(origin))return {ok:false,reason:'missing'};

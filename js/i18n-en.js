@@ -776,8 +776,14 @@ CP {0#}行目の線種または座標が不正です	Invalid line type or coordi
 交点・端点を指定してください	Choose an intersection or endpoint.
 交点・端点を選択しました	Vertex selected.
 候補を確定するには描画に切り替えて終点をタップしてください。	To apply a suggestion, switch to Draw and tap its endpoint.
-解消案線の太さ	Repair guide width
-前川定理のみを解消する山谷反転案です。川崎定理の違反は残ります。候補線または終点の丸印をタップして確定。	These fold reversals fix Maekawa only. Kawasaki violations remain. Tap a suggested line or its endpoint circle to apply it.
+前川定理のみを解消する山谷反転案です。川崎定理の違反は残ります。複数の候補線を一組として表示しています。候補線のタップまたは確定ボタンですべて適用します。	These proposed folds form one group. Tap a line or the Apply button to apply all of them.
+現在の探索範囲で解消できる候補はありません。	No repair was found within the current search limits.
+複数線の解消案を確定しました	Applied the multi-fold repair
+前の解消案	Previous repair
+次の解消案	Next repair
+構成線数	Number of folds
+この解消案を確定	Apply this repair
+候補線または終点の丸印をタップして確定。	These fold reversals fix Maekawa only. Kawasaki violations remain. Tap a suggested line or its endpoint circle to apply it.
 山谷反転だけでは川崎定理を解消できません。折り線の追加・角度変更などが必要です。	Reversing folds alone cannot fix Kawasaki. Adding folds or changing their angles is required.
 前川定理を解消しました。川崎定理の違反は残っています。	Maekawa fixed. Kawasaki violations remain.
 山谷未確定の線をどちらに設定しても本数差を2にできません。	No assignment of the unresolved folds can make the mountain/valley count difference equal to 2.

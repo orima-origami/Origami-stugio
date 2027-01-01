@@ -1,8 +1,8 @@
 // Japanese is the source locale. Display-only strings never enter geometry.
-import {english,englishTemplates} from './i18n-en.js?v=2.9.5';
-import {chineseSimplified,chineseSimplifiedTemplates} from './i18n-zh-hans.js?v=2.9.5';
-import {chineseTraditional,chineseTraditionalTemplates} from './i18n-zh-hant.js?v=2.9.5';
-import {korean,koreanTemplates} from './i18n-ko.js?v=2.9.5';
+import {english,englishTemplates} from './i18n-en.js?v=2.9.6';
+import {chineseSimplified,chineseSimplifiedTemplates} from './i18n-zh-hans.js?v=2.9.6';
+import {chineseTraditional,chineseTraditionalTemplates} from './i18n-zh-hant.js?v=2.9.6';
+import {korean,koreanTemplates} from './i18n-ko.js?v=2.9.6';
 const rows=source=>source.trimEnd().split('\n').filter(s=>s.includes('\t')).map(s=>[s.slice(0,s.indexOf('\t')),s.slice(s.indexOf('\t')+1)]);
 export const catalog=new Map(rows(english)); // Backward-compatible English catalog.
 const locales={

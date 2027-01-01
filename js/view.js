@@ -1,18 +1,18 @@
-import {combinedRepairMarks,normalizeRepairWidth} from './repair.js?v=2.9.5';
-import {analysisIssues,analysisRows} from './analysis.js?v=2.9.5';
-import {setText,setLiteralText,tr} from './i18n.js?v=2.9.5';
-import {loupeLayout} from './workspace-ui.js?v=2.9.5';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.9.5';
-import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines,currentRepairPlan} from './state.js?v=2.9.5';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.9.5';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.9.5';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.9.5';
-import {vertexData} from './snap.js?v=2.9.5';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.9.5';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.9.5';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.9.5';
-import {paperDimensions as measurePaper} from './paper-settings.js?v=2.9.5';
-import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.5';
+import {combinedRepairMarks,REPAIR_WIDTH,repairSegments} from './repair.js?v=2.9.6';
+import {analysisIssues,analysisRows} from './analysis.js?v=2.9.6';
+import {setText,setLiteralText,tr} from './i18n.js?v=2.9.6';
+import {loupeLayout} from './workspace-ui.js?v=2.9.6';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.6';
+import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines,displayedRepairPlan} from './state.js?v=2.9.6';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.9.6';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.9.6';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.9.6';
+import {vertexData} from './snap.js?v=2.9.6';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.9.6';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.9.6';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.9.6';
+import {paperDimensions as measurePaper} from './paper-settings.js?v=2.9.6';
+import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.6';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -43,16 +43,17 @@ export function renderConstructionPoints(pending=state.pending){
 const repairHints={
  inactive:'交点・端点を指定してください',
  ready:'候補線または終点の丸印をタップして確定。半透明の破線は山谷反転案。',
+ group:'複数の候補線を一組として表示しています。候補線のタップまたは確定ボタンですべて適用します。',
  partial:'前川定理のみを解消する山谷反転案です。川崎定理の違反は残ります。候補線または終点の丸印をタップして確定。',
  needsGeometry:'山谷反転だけでは川崎定理を解消できません。折り線の追加・角度変更などが必要です。',
  notVertex:'この始点は判定対象の頂点ではありません。',
  valid:'この頂点は両定理を満たしています。',
  conflict:'山谷の重複を解消してから候補を確認してください。',
  protected:'この用紙では候補を確定できません。',
- noSingle:'1本の追加・上書きだけで解消できる候補はありません。'
+ noSingle:'現在の探索範囲で解消できる候補はありません。'
 };
 let repairRenderCache=null,impactRenderCache=null;
-export function renderRepairImpact(plan=currentRepairPlan(),candidate=null){
+export function renderRepairImpact(plan=displayedRepairPlan(),candidate=null){
  const layer=$('repairImpact'),hint=$('repairImpactHint');
  if(impactRenderCache?.layer===layer&&impactRenderCache.plan===plan&&impactRenderCache.zoom===state.zoom&&impactRenderCache.candidate===candidate)return;
  impactRenderCache={layer,plan,zoom:state.zoom,candidate};
@@ -68,31 +69,40 @@ export function renderRepairImpact(plan=currentRepairPlan(),candidate=null){
 }
 export function renderRepairGuides(){
  const layer=$('repairGuides'),hint=$('repairHint');
- const active=state.repairSuggestions&&['repair','draw'].includes(state.tool),plan=currentRepairPlan();
+ const active=state.repairSuggestions&&['repair','draw'].includes(state.tool),plan=displayedRepairPlan();
  for(const b of document.querySelectorAll('[data-action="repairSuggestions"]')){
   b.classList.toggle('active',state.repairSuggestions);b.setAttribute('aria-pressed',String(state.repairSuggestions));
  }
  if(hint){hint.hidden=!active;if(active)setText(hint,repairHints[plan.reason]||repairHints.inactive);}
- const options=$('repairOptions'),width=normalizeRepairWidth(state.repairWidth);
- if(options)options.hidden=!active;
- if($('repairWidth'))$('repairWidth').value=String(width);
- if($('repairWidthValue'))setText($('repairWidthValue'),width+' px');
+ const width=REPAIR_WIDTH,nav=$('repairChoicePanel'),grouped=Number.isInteger(plan.total);
+ // A v2.9.5 HTML page may be cached during a staged deployment.
+ if($('repairOptions'))$('repairOptions').hidden=true;
+ if(nav){
+  nav.hidden=!active||!grouped;
+  if(grouped){
+   setText($('repairChoicePosition'),(plan.index+1)+' / '+plan.total);
+   setText($('repairChoiceCount'),String(repairSegments(plan.candidates[0]).length));
+   $('repairPrevious').disabled=plan.index===0;
+   $('repairNext').disabled=plan.index===plan.total-1;
+  }
+ }
  renderRepairImpact(plan);
  if(!layer)return;
  if(repairRenderCache?.layer===layer&&repairRenderCache.plan===plan&&repairRenderCache.zoom===state.zoom&&repairRenderCache.width===width)return;
  repairRenderCache={layer,plan,zoom:state.zoom,width};layer.replaceChildren();
  // White backing only on the dashes: keep the old fold visible in the
  // gaps while retaining the true colour of the proposed new attribute.
- for(const l of plan.candidates)if(l.kind==='flip'){
+ const strokes=plan.candidates.flatMap(c=>repairSegments(c).map(l=>({...l,partial:!!c.partial})));
+ for(const l of strokes)if(l.kind==='flip'){
   const backing=svgLine(l,layer,'#fff',width+2,'10 6');
   backing.setAttribute('opacity',.88);backing.setAttribute('data-repair-underlay','flip');
  }
- for(const l of plan.candidates){
+ for(const l of strokes){
   const node=svgLine(l,layer,colors[l.type],width,l.kind==='flip'?'10 6':'');
   node.setAttribute('opacity',.52);node.setAttribute('data-repair-kind',l.kind);node.setAttribute('data-repair-type',l.type);
   node.setAttribute('data-repair-partial',String(!!l.partial));
  }
- for(const l of plan.candidates)el('circle',{cx:l.b.x,cy:l.b.y,r:5/Math.max(state.zoom,1e-9),fill:'#fff',stroke:colors[l.type],'stroke-width':2,'vector-effect':'non-scaling-stroke',opacity:.85,'data-repair-end':l.kind},layer);
+ for(const l of strokes)el('circle',{cx:l.b.x,cy:l.b.y,r:5/Math.max(state.zoom,1e-9),fill:'#fff',stroke:colors[l.type],'stroke-width':2,'vector-effect':'non-scaling-stroke',opacity:.85,'data-repair-end':l.kind},layer);
 }
 // Persistent guides, provisional crease segments and draggable endpoints.
 // An override draws a drag candidate without touching the pending operation.

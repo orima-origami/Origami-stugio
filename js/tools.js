@@ -1,26 +1,26 @@
-import {setText,localizedConfirm} from './i18n.js?v=2.9.5';
-import {lineIndex} from './spatial-index.js?v=2.9.5';
-import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines,visibleBoundary,repairOrigin,currentRepairPlan} from './state.js?v=2.9.5';
-import {pickRepairCandidate} from './repair.js?v=2.9.5';
-import * as g from './geometry.js?v=2.9.5';
-import {prepareCreaseEdit,samePattern} from './topology.js?v=2.9.5';
-import {isMultiTool} from './multidivision.js?v=2.9.5';
-import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.9.5';
-import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,repairVertexInfo,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.9.5';
-import * as v from './view.js?v=2.9.5';
-import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.9.5';
-import {attributeIndices,chainIndices} from './line-selection.js?v=2.9.5';
-import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.9.5';
-import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.9.5';
-import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.9.5';
+import {setText,localizedConfirm} from './i18n.js?v=2.9.6';
+import {lineIndex} from './spatial-index.js?v=2.9.6';
+import {state,copy,replaceLines,selectedLines,currentGridDomains,selectableLine,canChangeLines,visibleBoundary,repairOrigin,displayedRepairPlan} from './state.js?v=2.9.6';
+import {pickRepairHit,repairSegments} from './repair.js?v=2.9.6';
+import * as g from './geometry.js?v=2.9.6';
+import {prepareCreaseEdit,samePattern} from './topology.js?v=2.9.6';
+import {isMultiTool} from './multidivision.js?v=2.9.6';
+import {clickMulti,previewMulti,applyPerpMultiRange} from './multi-tool.js?v=2.9.6';
+import {nearestLine,vertexData,snapPoint,snapOnLine,snapDrawPoint,repairVertexInfo,translationAnchor,createTranslationSnapContext,translationSnap} from './snap.js?v=2.9.6';
+import * as v from './view.js?v=2.9.6';
+import {rangeBounds,rangeSelectionIndices,combineSelection} from './range-selection.js?v=2.9.6';
+import {attributeIndices,chainIndices} from './line-selection.js?v=2.9.6';
+import {inspectMergePoint,mergeAtPoint,mergeSelectedLines} from './line-merge.js?v=2.9.6';
+import {inspectVertex,planVertexMove} from './vertex-edit.js?v=2.9.6';
+import {$,labels,hints,status,rangeHint,rangeSelectionActive,editSourceSelecting,longPressCopy,defaultRangeMode,creaseTypeLabels,isPaperTool} from './ui.js?v=2.9.6';
 const workArea=()=>g.workPaper(state.allowOutside);
 const inside=p=>g.inside(p,workArea());
 const clip=(p,d,ray,type)=>g.clip(p,d,ray,type,workArea());
 const perpBisector=(a,b,type)=>g.perpBisector(a,b,type,workArea());
 const {SIZE,EPS,pt,dist,sub,add,mul,dot,normal,lerp,line,sameLine,segments,splitParams,bisector,reflect,rotate}=g;
-import {clickPaper,previewPaper} from './paper-tool.js?v=2.9.5';
-import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.9.5';
-import {nearestDomainAxis} from './paper-grid.js?v=2.9.5';
+import {clickPaper,previewPaper} from './paper-tool.js?v=2.9.6';
+import {EDIT_TOOLS as ops,gridOffset,transformLines,planPlacement,planMirrorPlacement} from './edit-transform.js?v=2.9.6';
+import {nearestDomainAxis} from './paper-grid.js?v=2.9.6';
 const selectedTools=['select','multi'];
 const typed=l=>({...l,type:state.attribute});
 const promptText=s=>status(s);
@@ -182,9 +182,21 @@ function clickRepairPoint(raw){
 }
 function repairHit(raw){
  if(!['draw','repair'].includes(state.tool)||!state.pending?.points?.length||!state.repairSuggestions)return null;
- const hit=pickRepairCandidate(currentRepairPlan().candidates,raw,12/Math.max(state.zoom,1e-9));
- if(hit)state.snapTarget={p:hit.b,kind:'repair'};
+ const hit=pickRepairHit(displayedRepairPlan().candidates,raw,12/Math.max(state.zoom,1e-9));
+ if(hit)state.snapTarget={p:hit.segment.b,kind:'repair'};
  return hit;
+}
+function commitRepairCandidate(candidate){
+ if(!displayedRepairPlan().candidates.includes(candidate))return false;
+ const lines=repairSegments(candidate).map(l=>line(l.a,l.b,l.type));
+ const ok=lines.length===1?addOne(lines[0]):finishDrawing([...state.lines,...lines],[],'複数線の解消案を確定しました');
+ if(ok&&candidate.partial)status('前川定理を解消しました。川崎定理の違反は残っています。');
+ return ok;
+}
+export function confirmRepairChoice(){
+ const plan=displayedRepairPlan();
+ if(!Number.isInteger(plan.total)||plan.candidates.length!==1)return false;
+ return commitRepairCandidate(plan.candidates[0]);
 }
 const translationMode=()=>{const mode=$('translationMethod')?.value;return ['drag','points','numeric'].includes(mode)?mode:'points';};
 const mirrorMode=()=>{
@@ -615,8 +627,8 @@ function commitClick(raw){const tool=state.tool;
  // selection, normal snapping or raw-position paper boundary filtering.
  // Commit the exact proposed segment through the standard geometry/Undo
  // path; never use the tap position as a shortened or angle-snapped end.
- const candidate=repairHit(raw);
- if(candidate){if(addOne(line(candidate.a,candidate.b,candidate.type))&&candidate.partial)status('前川定理を解消しました。川崎定理の違反は残っています。');return;}
+ const hit=repairHit(raw);
+ if(hit){commitRepairCandidate(hit.candidate);return;}
  if(tool==='repair'){clickRepairPoint(raw);return;}if(tool==='pan')return;if(isPaperTool(tool)){clickPaper(raw);return;}
  if(tool==='mergePoint'){clickMergePoint(raw);return;}
  if(tool==='vertexMove'){const hit=vertexEditHit(raw);status(hit?.context.ok?hints.vertexMove:vertexErrors[hit?.context.reason||'missing']);return;}
@@ -646,8 +658,8 @@ function commitClick(raw){const tool=state.tool;
 }
 function bisectorRay(b,raw){let d=b.dir;if(b.straight&&dot(sub(raw,b.origin),d)<0)d=mul(d,-1);return clip(b.origin,d,true,state.attribute);}
 function previewTool(raw){v.clearPreview();const tool=state.tool,s=state.pending||{points:[]};
- const candidate=repairHit(raw);
- if(candidate){v.renderRepairImpact(undefined,candidate);v.mark(candidate.b);v.lengthLabel(candidate.a,candidate.b);return;}
+ const hit=repairHit(raw);
+ if(hit){const {candidate,segment}=hit;v.renderRepairImpact(undefined,candidate);v.mark(segment.b);v.lengthLabel(segment.a,segment.b);return;}
  if(tool==='repair'){const p=repairPoint(raw);if(p)v.mark(p);return;}if(isPaperTool(tool)){previewPaper(raw);return;}if(tool==='vertexMove'){previewVertex(raw);return;}if(!inside(raw)&&!['mergePoint','divide','ratio','split','select','multi','typeSelect','chain','delete'].includes(tool))return;if(tool==='mergePoint'){previewMergePoint(raw);return;}if(isMultiTool(tool)){previewMulti(raw);return;}
  if(tool==='typeSelect'||tool==='chain'){
   const hit=nearestLine(raw);
