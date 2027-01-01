@@ -1,18 +1,18 @@
-import {combinedRepairMarks,REPAIR_WIDTH,repairSegments} from './repair.js?v=2.9.6';
-import {analysisIssues,analysisRows} from './analysis.js?v=2.9.6';
-import {setText,setLiteralText,tr} from './i18n.js?v=2.9.6';
-import {loupeLayout} from './workspace-ui.js?v=2.9.6';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.9.6';
-import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines,displayedRepairPlan} from './state.js?v=2.9.6';
-import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.9.6';
-import {measureRows,dimensionData,format,exact} from './measure.js?v=2.9.6';
-import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.9.6';
-import {vertexData} from './snap.js?v=2.9.6';
-import {confirmedPoints,numberedPoints} from './construction.js?v=2.9.6';
-import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.9.6';
-import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.9.6';
-import {paperDimensions as measurePaper} from './paper-settings.js?v=2.9.6';
-import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.6';
+import {combinedRepairMarks,REPAIR_WIDTH,repairSegments} from './repair.js?v=2.9.7';
+import {analysisIssues,analysisRows} from './analysis.js?v=2.9.7';
+import {setText,setLiteralText,tr} from './i18n.js?v=2.9.7';
+import {loupeLayout} from './workspace-ui.js?v=2.9.7';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.7';
+import {state,selectedLines,currentGridDomains,refreshAnalysis,visibleLines,visiblePoint,paperEditable,canChangeLines,displayedRepairPlan} from './state.js?v=2.9.7';
+import {SIZE,EPS,pt,clamp,dist,bound,paperBounds,paperCenter,contentBounds,workPaper,inside} from './geometry.js?v=2.9.7';
+import {measureRows,dimensionData,format,exact} from './measure.js?v=2.9.7';
+import {$,labels,rangeSelectionActive,editSourceSelecting,longPressCopy,isPaperTool,paperListOpen} from './ui.js?v=2.9.7';
+import {vertexData} from './snap.js?v=2.9.7';
+import {confirmedPoints,numberedPoints} from './construction.js?v=2.9.7';
+import {isMultiTool,partsKey,at,generateMultiLines} from './multidivision.js?v=2.9.7';
+import {transformPiece,pieceEdge,matchingFactor} from './paper-ops.js?v=2.9.7';
+import {paperDimensions as measurePaper} from './paper-settings.js?v=2.9.7';
+import {gridLines,gridDomainsFor,MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.7';
 export const colors={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222'};
 const ns='http://www.w3.org/2000/svg';
 export function el(tag,attrs,parent){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);parent?.appendChild(node);return node;}
@@ -81,7 +81,13 @@ export function renderRepairGuides(){
   nav.hidden=!active||!grouped;
   if(grouped){
    setText($('repairChoicePosition'),(plan.index+1)+' / '+plan.total);
-   setText($('repairChoiceCount'),String(repairSegments(plan.candidates[0]).length));
+   const segments=repairSegments(plan.candidates[0]);
+   setText($('repairChoiceCount'),String(segments.length));
+   if($('repairChoiceBreakdown')){
+    const adds=segments.filter(l=>l.kind==='add').length,flips=segments.length-adds;
+    $('repairChoiceBreakdown').hidden=false;
+    setText($('repairChoiceBreakdown'),'追加 '+adds+'本 ／ 山谷反転 '+flips+'本');
+   }
    $('repairPrevious').disabled=plan.index===0;
    $('repairNext').disabled=plan.index===plan.total-1;
   }

@@ -1,18 +1,27 @@
-import {setText,captureStatic,setLanguage,getSourceText} from './i18n.js?v=2.9.6';
-import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.9.6';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.9.6';
-import {state,history,enableAnalysis,clearAnalysis,changePaperSettings,toggleRepairSuggestions,stepRepairChoice} from './state.js?v=2.9.6';
-import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.9.6';
-import * as v from './view.js?v=2.9.6';
-import * as t from './tools.js?v=2.9.6';
-import {setMultiCount} from './multi-tool.js?v=2.9.6';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.9.6';
-import * as s from './storage.js?v=2.9.6';
-import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.9.6';
-import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.9.6';
-import {bindInput,inputStatus} from './input.js?v=2.9.6';
+import {setText,captureStatic,setLanguage,getSourceText} from './i18n.js?v=2.9.7';
+import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.9.7';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.7';
+import {state,history,toggleAnalysis,clearAnalysis,changePaperSettings,toggleRepairSuggestions,stepRepairChoice} from './state.js?v=2.9.7';
+import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.9.7';
+import * as v from './view.js?v=2.9.7';
+import * as t from './tools.js?v=2.9.7';
+import {setMultiCount} from './multi-tool.js?v=2.9.7';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.9.7';
+import * as s from './storage.js?v=2.9.7';
+import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.9.7';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.9.7';
+import {bindInput,inputStatus} from './input.js?v=2.9.7';
 captureStatic();setText($('status'),'起動中…');
-function theorem(mode){if(enableAnalysis(mode)){v.render();const panel=$('analysisPanel');if(panel){panel.open=true;if(!$('settings').hidden)panel.scrollIntoView?.({block:'nearest'});}status(mode==='both'?'両定理を判定しました':v.analysisText(mode));}}
+function theorem(mode){
+ const on=toggleAnalysis(mode);if(on===null)return;
+ if(state.tool==='repair'&&!state.repairSuggestions)t.setTool('select');
+ v.clearPreview();v.render();
+ if(on){
+  const panel=$('analysisPanel');
+  if(panel){panel.open=true;if(!$('settings').hidden)panel.scrollIntoView?.({block:'nearest'});}
+  status(mode==='both'?'両定理を判定しました':v.analysisText(mode));
+ }else status(mode==='both'?'定理違反マークを解除しました':mode==='M'?'前川定理の判定を解除しました':'川崎定理の判定を解除しました');
+}
 function toggleRepair(){
  const on=toggleRepairSuggestions();
  if(on){setOpenGroup('analysis');t.setTool('repair');}

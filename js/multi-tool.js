@@ -1,12 +1,12 @@
 // Interactive multi-section workflow. Accepted base points, common range
 // and transient drag previews are separate from the actual crease pattern.
-import {workPaper} from './geometry.js?v=2.9.6';
-import {state} from './state.js?v=2.9.6';
-import {EPS,dist,add,sub} from './geometry.js?v=2.9.6';
-import {snapPoint,snapOnLine} from './snap.js?v=2.9.6';
-import {isMultiTool,partsKey,normalizeParts,angleGuideSets,perpendicularGuideSet,nearestGuide,offsetOnGuide,generateMultiLines,at,fitPerpendicularRange} from './multidivision.js?v=2.9.6';
-import * as v from './view.js?v=2.9.6';
-import {status} from './ui.js?v=2.9.6';
+import {workPaper} from './geometry.js?v=2.9.7';
+import {state} from './state.js?v=2.9.7';
+import {EPS,dist,add,sub} from './geometry.js?v=2.9.7';
+import {snapPoint,snapOnLine} from './snap.js?v=2.9.7';
+import {isMultiTool,partsKey,normalizeParts,angleGuideSets,perpendicularGuideSet,nearestGuide,offsetOnGuide,generateMultiLines,at,fitPerpendicularRange} from './multidivision.js?v=2.9.7';
+import * as v from './view.js?v=2.9.7';
+import {status} from './ui.js?v=2.9.7';
 
 const required=tool=>tool==='angleMulti'?3:2;
 const count=tool=>state[partsKey(tool)];

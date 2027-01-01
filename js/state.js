@@ -1,10 +1,10 @@
-import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.6';
-import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.6';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.6';
-import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.6';
-import {prepareCreaseEdit,splitBoundaryIntersections} from './topology.js?v=2.9.6';
-import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.6';
-import {repairCandidates,repairImpact,multiRepairCandidates,repairSegments} from './repair.js?v=2.9.6';
+import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.7';
+import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.7';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.7';
+import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.7';
+import {prepareCreaseEdit,splitBoundaryIntersections} from './topology.js?v=2.9.7';
+import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.7';
+import {repairCandidates,repairImpact,multiRepairCandidates,mixedRepairCandidates,prioritizeRepairGroups,repairSegments} from './repair.js?v=2.9.7';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.
@@ -85,8 +85,27 @@ export function enableAnalysis(mode){
  else if(!state.analysisModes.includes(mode))state.analysisModes=['M','K'].filter(m=>m===mode||state.analysisModes.includes(m));
  refreshAnalysis();return true;
 }
+// UI toggles are separate from enableAnalysis(), which is idempotent and
+// used by repair mode. Turning a theorem off must not change crease history.
+function stopRepairForAnalysis(){
+ if(state.repairSuggestions&&['repair','draw'].includes(state.tool)){
+  state.pending=null;state.snapTarget=null;state.rangeRevision++;
+ }
+ state.repairSuggestions=false;
+}
+export function toggleAnalysis(mode){
+ if(!['M','K','both'].includes(mode))return null;
+ const active=mode==='both'?state.analysisModes.length===2:state.analysisModes.includes(mode);
+ if(!active){enableAnalysis(mode);return true;}
+ if(mode==='both'){clearAnalysis();return false;}
+ const next=state.analysisModes.filter(m=>m!==mode);
+ if(!next.length){clearAnalysis();return false;}
+ state.analysisModes=next;stopRepairForAnalysis();
+ refreshAnalysis(true);return false;
+}
 export function clearAnalysis(){
- state.analysisModes=[];state.analysisReports={};state.marks=[];state.repairSuggestions=false;analysisCache=null;
+ stopRepairForAnalysis();
+ state.analysisModes=[];state.analysisReports={};state.marks=[];analysisCache=null;
 }
 // The suggestion mode is a session-only analysis overlay. It is not saved
 // as an input preference or restored into a different project.
@@ -151,8 +170,11 @@ export function currentRepairPlan(){
   // Otherwise offer complete multi-line groups first, preserving any useful
   // partial single-reversal alternatives in the navigator.
   if(!candidates.some(c=>!c.partial)){
-   const groups=verify(multiRepairCandidates(detail,state.papers[detail.sheetIndex],state.lines,{allowFlip:state.overwriteLines}));
-   groups.sort((a,b)=>a.impact.newMarks.length-b.impact.newMarks.length);
+   const paper=state.papers[detail.sheetIndex],options={allowFlip:state.overwriteLines};
+   const groups=prioritizeRepairGroups(verify([
+    ...multiRepairCandidates(detail,paper,state.lines,options),
+    ...mixedRepairCandidates(detail,paper,state.lines,options)
+   ]));
    if(groups.length)candidates=[...groups,...candidates];
   }
   const reason=candidates.some(c=>c.segments)?'group':candidates.length?(candidates.every(c=>c.partial)?'partial':'ready'):plan.candidates.length?'noSingle':plan.reason;

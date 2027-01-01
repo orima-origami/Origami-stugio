@@ -1,8 +1,8 @@
 // Single- and multi-crease local remedies, including explicitly labelled partial repairs. A solution at the chosen vertex
 // is NOT a proof of global flat-foldability or of the remote endpoint.
-import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.6';
-import {pointBuckets} from './spatial-index.js?v=2.9.6';
-import {overlapLength} from './topology.js?v=2.9.6';
+import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.7';
+import {pointBuckets} from './spatial-index.js?v=2.9.7';
+import {overlapLength} from './topology.js?v=2.9.7';
 const TAU=2*Math.PI;
 export const REPAIR_WIDTH=4;
 export const MAX_REPAIR_GROUPS=12;
@@ -120,16 +120,43 @@ function* typeAssignments(n,mountains){
 function typeCounts(n,delta){
  return [...new Set([-2,2].map(target=>(target-delta+n)/2).filter(m=>Number.isInteger(m)&&m>=0&&m<=n))];
 }
+// Reuse clipping across mountain/valley assignments. Bound geometry work.
+function additionSegments(origin,paper,source,allowFlip){
+ // Cache clipping by direction, not assignment; rays of different types
+ // hit the same geometric endpoint. Bound attempts even for high degree.
+ const endpointCache=new Map();
+ return (a,type)=>{
+  const key=Math.round(a*1e8);
+  if(!endpointCache.has(key)){
+   if(endpointCache.size>=160)return null;
+   const p=firstEndpoint(origin,a,paper,source,'M');
+   if(!p){endpointCache.set(key,null);return null;}
+   const l=line(origin,p,'M');
+   endpointCache.set(key,source.some(x=>(!allowFlip||x.type==='M'||x.type==='V')&&overlapLength(l,x)>EPS)?null:l);
+  }
+  const l=endpointCache.get(key);
+  return l?{...l,type,kind:'add'}:null;
+ };
+}
+// A candidate with both a new crease and reversal needs two kinds of edits;
+// otherwise this is a pure addition or pure reversal.
+export function mixedRepair(candidate){
+ const segments=repairSegments(candidate);
+ return segments.some(l=>l.kind==='add')&&segments.some(l=>l.kind==='flip');
+}
+function candidateKey(segments){
+ return segments.map(l=>[Math.round(angleOf(l)*1e6),l.type,l.kind].join(':')).sort().join('|');
+}
 // Fully valid groups of 2–4 folds, considered only when no complete single
-// suggestion survives the actual-edit check. Mixed addition/reversal search
-// is deliberately deferred. Additional rays stop at actual fold features.
+// suggestion survives the actual-edit check. Additional rays stop at actual
+// fold features. Mixed groups are searched separately to preserve variety.
 export function multiRepairCandidates(detail,paper,source,{allowFlip=true}={}){
  if(!detail||detail.ambiguous||detail.maekawa==='pass'&&detail.kawasaki==='pass')return [];
  const {point:origin,rays}=detail,delta=detail.mountain-detail.valley;
  const result=[],seen=new Set();
  function accept(segments,updated){
   if(result.length>=MAX_REPAIR_GROUPS||!locallyValid(updated))return;
-  const key=segments.map(l=>[Math.round(angleOf(l)*1e6),l.type].join(':')).sort().join('|');
+  const key=candidateKey(segments);
   if(seen.has(key))return;
   seen.add(key);result.push(group(segments));
  }
@@ -151,21 +178,7 @@ export function multiRepairCandidates(detail,paper,source,{allowFlip=true}={}){
  }
  const seeds=seedDirections(rays);
  const sourceAngles=rays.map(r=>r.angle);
- // Cache clipping by direction, not assignment; rays of different types
- // hit the same geometric endpoint. Bound attempts even for high degree.
- const endpointCache=new Map();
- const candidateSegment=(a,type)=>{
-  const key=Math.round(a*1e8);
-  if(!endpointCache.has(key)){
-   if(endpointCache.size>=160)return null;
-   const p=firstEndpoint(origin,a,paper,source,'M');
-   if(!p){endpointCache.set(key,null);return null;}
-   const l=line(origin,p,'M');
-   endpointCache.set(key,source.some(x=>(!allowFlip||x.type==='M'||x.type==='V')&&overlapLength(l,x)>EPS)?null:l);
-  }
-  const l=endpointCache.get(key);
-  return l?{...l,type,kind:'add'}:null;
- };
+ const candidateSegment=additionSegments(origin,paper,source,allowFlip);
  // n+k must be even. Try fewer new folds first; 2, 3 or 4.
  for(let k=2;k<=MAX_REPAIR_LINES;k++){
   if((rays.length+k)%2)continue;
@@ -189,6 +202,86 @@ export function multiRepairCandidates(detail,paper,source,{allowFlip=true}={}){
   if(result.length)break;
  }
  return result;
+}
+// Search mixed operations within the same total 2–4 edit budget. Reversals
+// change M-V by ±2 each, but leave the angular condition unchanged. Solve the
+// final new direction exactly, then find compatible mountain/valley types.
+// Only reverse a majority/minority subset of one type: reversing equal
+// numbers of opposite types is redundant for this local repair.
+export function mixedRepairCandidates(detail,paper,source,{allowFlip=true}={}){
+ if(!allowFlip||!detail||detail.ambiguous||detail.kawasaki==='pass')return [];
+ const {point:origin,rays}=detail,delta=detail.mountain-detail.valley;
+ const seeds=seedDirections(rays),sourceAngles=rays.map(r=>r.angle);
+ const candidateSegment=additionSegments(origin,paper,source,allowFlip);
+ const result=[],seen=new Set();
+ // Search fewer total operations first, retaining different directions and
+ // flip locations. Cap geometry and assignment trials even for dense stars.
+ let trials=0;
+ for(let total=2;total<=MAX_REPAIR_LINES;total++){
+  for(let k=1;k<total;k++){
+   if((rays.length+k)%2)continue;
+   const f=total-k,options=[];
+   for(const from of ['M','V']){
+    const type=opposite(from),counts=typeCounts(k,delta+(type==='M'?2:-2)*f);
+    if(!counts.length)continue;
+    const eligible=rays.map((r,i)=>r.type===from&&r.end&&dist(origin,r.end)>EPS?i:-1).filter(i=>i>=0);
+    if(eligible.length<f)continue;
+    let n=0;
+    for(const ids of combinations(eligible,f)){
+     if(++n>24)break;
+     const flips=ids.map(i=>({...line(origin,rays[i].end,type),kind:'flip'}));
+     const updated=rays.map((r,i)=>ids.includes(i)?{...r,type}:r);
+     for(const m of counts)for(const types of typeAssignments(k,m))options.push({flips,updated,types});
+    }
+   }
+   if(!options.length)continue;
+   let prefixTrials=0;
+   for(const prefix of combinations(seeds,k-1)){
+    if(++prefixTrials>120)break;
+    const odd=[...rays,...prefix.map(angle=>({angle,type:'M'}))];
+    for(const final of insertionAngles(odd)){
+     if(!distinct(final,[...sourceAngles,...prefix]))continue;
+     const angles=[...prefix,final].sort((a,b)=>a-b);
+     // Try several flip locations for each geometry, rather than spend the
+     // entire candidate budget on the same new ray.
+     const offset=result.length%options.length;
+     let found=0;
+     for(let i=0;i<options.length;i++){
+      if(++trials>2400)return result;
+      const {flips,updated,types}=options[(i+offset)%options.length];
+      const adds=angles.map((a,j)=>candidateSegment(a,types[j]));
+      if(adds.some(l=>!l))break; // Clipping does not depend on fold type.
+      if(!locallyValid([...updated,...adds.map(l=>({angle:angleOf(l),type:l.type}))]))continue;
+      const segments=[...adds,...flips],key=candidateKey(segments);
+      if(seen.has(key))continue;
+      seen.add(key);result.push(group(segments));found++;
+      if(result.length>=MAX_REPAIR_GROUPS)return result;
+      if(found>=3)break;
+     }
+    }
+   }
+  }
+  // For the shortest successful operation count also try other geometric
+  // arrangements, but no larger mixed group is needed.
+  if(result.length)break;
+ }
+ return result;
+}
+// Rank only verified complete groups. New violation marks matter first;
+// then minimize edits, then prefer more resolved marks. Keep at least one
+// pure and one mixed option when both are available within the budget.
+export function prioritizeRepairGroups(groups){
+ const score=(a,b)=>a.impact.newMarks.length-b.impact.newMarks.length
+  ||repairSegments(a).length-repairSegments(b).length
+  ||b.impact.resolvedMarks.length-a.impact.resolvedMarks.length
+  ||repairSegments(a).filter(l=>l.kind==='add').length-repairSegments(b).filter(l=>l.kind==='add').length;
+ const ranked=[...groups].sort(score),chosen=ranked.slice(0,MAX_REPAIR_GROUPS);
+ for(const mixed of [false,true]){
+  if(chosen.some(g=>mixedRepair(g)===mixed))continue;
+  const missing=ranked.find(g=>mixedRepair(g)===mixed);
+  if(missing)chosen[chosen.length-1]=missing;
+ }
+ return chosen.sort(score);
 }
 // Hit only the displayed group. Endpoints take priority and the shared
 // origin never applies a candidate. Return the actual hit member for hover.
