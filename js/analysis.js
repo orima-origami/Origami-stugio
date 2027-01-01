@@ -30,7 +30,7 @@ export function analysisRows(issue,modes,grid=16){
   rows.push(['山折り',String(issue.mountain)],['谷折り',String(issue.valley)]);
   if(issue.ambiguous)rows.push(['山谷未確定',String(issue.ambiguous)]);
   if(!issue.ambiguous)rows.push(['山谷の本数差',String(Math.abs(issue.mountain-issue.valley))+' / 2']);
-  if(issue.maekawa==='fail')rows.push(['違反理由','山折りと谷折りの本数差が2ではありません。']);
+  if(issue.maekawa==='fail')rows.push(['違反理由',issue.ambiguous?'山谷未確定の線をどちらに設定しても本数差を2にできません。':'山折りと谷折りの本数差が2ではありません。']);
  }
  if(modes.includes('K')){
   rows.push(['川崎定理',issue.kawasaki==='pass'?'条件を満たす':'条件違反']);

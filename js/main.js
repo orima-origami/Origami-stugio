@@ -1,16 +1,17 @@
-import {setText,captureStatic,setLanguage,getSourceText} from './i18n.js?v=2.9.4';
-import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.9.4';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.9.4';
-import {state,history,enableAnalysis,clearAnalysis,changePaperSettings,toggleRepairSuggestions} from './state.js?v=2.9.4';
-import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.9.4';
-import * as v from './view.js?v=2.9.4';
-import * as t from './tools.js?v=2.9.4';
-import {setMultiCount} from './multi-tool.js?v=2.9.4';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.9.4';
-import * as s from './storage.js?v=2.9.4';
-import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.9.4';
-import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.9.4';
-import {bindInput,inputStatus} from './input.js?v=2.9.4';
+import {normalizeRepairWidth} from './repair.js?v=2.9.5';
+import {setText,captureStatic,setLanguage,getSourceText} from './i18n.js?v=2.9.5';
+import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.9.5';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.5';
+import {state,history,enableAnalysis,clearAnalysis,changePaperSettings,toggleRepairSuggestions} from './state.js?v=2.9.5';
+import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.9.5';
+import * as v from './view.js?v=2.9.5';
+import * as t from './tools.js?v=2.9.5';
+import {setMultiCount} from './multi-tool.js?v=2.9.5';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.9.5';
+import * as s from './storage.js?v=2.9.5';
+import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.9.5';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.9.5';
+import {bindInput,inputStatus} from './input.js?v=2.9.5';
 captureStatic();setText($('status'),'起動中…');
 function theorem(mode){if(enableAnalysis(mode)){v.render();const panel=$('analysisPanel');if(panel){panel.open=true;if(!$('settings').hidden)panel.scrollIntoView?.({block:'nearest'});}status(mode==='both'?'両定理を判定しました':v.analysisText(mode));}}
 function toggleRepair(){
@@ -128,6 +129,13 @@ if ($('overwriteLines')) $('overwriteLines').onchange=()=>{
  v.clearPreview();v.renderRepairGuides();s.saveSettings();
  status('作図時の重複上書き：'+(state.overwriteLines?'ON':'OFF'));
 };
+if($('repairWidth')){
+ $('repairWidth').oninput=()=>{
+  state.repairWidth=normalizeRepairWidth(Number($('repairWidth').value),state.repairWidth);
+  v.renderRepairGuides();s.saveSettings();
+ };
+ $('repairWidth').onchange=$('repairWidth').oninput;
+}
 if ($('showConstructionPoints')) $('showConstructionPoints').onchange=()=>{
  state.showConstructionPoints=$('showConstructionPoints').checked;
  v.renderConstructionPoints();

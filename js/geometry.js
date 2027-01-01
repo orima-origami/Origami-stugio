@@ -1,4 +1,4 @@
-import {buildSpatialIndex,pointBuckets} from './spatial-index.js?v=2.9.4';
+import {buildSpatialIndex,pointBuckets} from './spatial-index.js?v=2.9.5';
 // Coordinates use a fixed 600×600 reference grid, y downward.
 // The sheet is an independent convex polygon.
 export const SIZE=600, EPS=1e-4;
@@ -269,7 +269,9 @@ export function checkTheorems(source,modes=['M','K'],paper=activePapers,{sheetIn
    const sectors=rays.map((r,j)=>(j===degree-1?rays[0].angle+2*Math.PI:rays[j+1].angle)-r.angle);
    const even=degree%2===0;
    const alternating=even?[sectors.reduce((sum,a,j)=>sum+(j%2===0?a:0),0),sectors.reduce((sum,a,j)=>sum+(j%2===1?a:0),0)]:null;
-   const maekawa=ambiguous?'unknown':Math.abs(mountain-valley)===2?'pass':'fail';
+   const delta=mountain-valley;
+   const possible=[-2,2].some(target=>Math.abs(target-delta)<=ambiguous&&(target-delta+ambiguous)%2===0);
+   const maekawa=possible?(ambiguous?'unknown':'pass'):'fail';
    const kawasaki=even&&Math.abs(alternating[0]-Math.PI)<KAWASAKI_TOLERANCE?'pass':'fail';
    details.push({point:p,sheetIndex,degree,mountain,valley,ambiguous,rays,sectors,alternating,maekawa,kawasaki});
    for(const mode of modes){

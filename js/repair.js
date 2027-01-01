@@ -1,9 +1,13 @@
-// Exact single-crease local remedies. A solution at the chosen vertex
+// Single-crease local remedies, including explicitly labelled partial repairs. A solution at the chosen vertex
 // is NOT a proof of global flat-foldability or of the remote endpoint.
-import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.4';
-import {pointBuckets} from './spatial-index.js?v=2.9.4';
-import {overlapLength} from './topology.js?v=2.9.4';
+import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.5';
+import {pointBuckets} from './spatial-index.js?v=2.9.5';
+import {overlapLength} from './topology.js?v=2.9.5';
 const TAU=2*Math.PI;
+export const DEFAULT_REPAIR_WIDTH=6;
+export function normalizeRepairWidth(value,fallback=DEFAULT_REPAIR_WIDTH){
+ return Number.isFinite(value)?Math.max(2,Math.min(12,Math.round(value))):fallback;
+}
 // A new ray in gap i splits it into x and gap(i)-x. Start the alternating
 // sum from the left bounding ray: sum = x + oppositeGapSum = pi.
 // Rotating the start one place exchanges the two complementary gap sums.
@@ -48,11 +52,12 @@ function firstEndpoint(origin,angle,paper,source,type){
  return distance>EPS?end:null;
 }
 const opposite=type=>type==='M'?'V':'M';
-// Return distinct candidate segments; applying just ONE selected candidate
-// must satisfy both local conditions at the given vertex.
+// Return distinct candidate segments. Additions satisfy both local tests;
+// a flip may fix Maekawa alone if angles still violate Kawasaki. Do not
+// label an intermediate improvement as a complete solution.
 export function repairCandidates(detail,paper,source,{allowFlip=true}={}){
  if(!detail)return {reason:'notVertex',candidates:[]};
- if(detail.ambiguous)return {reason:'conflict',candidates:[]};
+ if(detail.ambiguous&&(!allowFlip||detail.ambiguous!==1||detail.degree%2))return {reason:'conflict',candidates:[]};
  if(detail.maekawa==='pass'&&detail.kawasaki==='pass')return {reason:'valid',candidates:[]};
  const {point:origin,rays}=detail,delta=detail.mountain-detail.valley,candidates=[];
  if(rays.length%2===1){
@@ -65,15 +70,24 @@ export function repairCandidates(detail,paper,source,{allowFlip=true}={}){
    if(source.some(l=>(!allowFlip||l.type==='M'||l.type==='V')&&overlapLength(a,l)>EPS))continue;
    candidates.push({...a,kind:'add'});
   }
- }else if(detail.kawasaki==='pass'&&allowFlip){
+ }else if(allowFlip&&detail.maekawa!=='pass'){
   for(const [i,r] of rays.entries()){
-   const type=opposite(r.type);
-   if(Math.abs(delta+(type==='M'?2:-2))!==2||!r.end||dist(origin,r.end)<EPS)continue;
-   const a=line(origin,r.end,type);
-   if(locallyValid(rays.map((ray,j)=>j===i?{...ray,type}:ray)))candidates.push({...a,kind:'flip'});
+   // Resolve a single actual overlap by selecting its M/V assignment;
+   // other rays cannot remove the ambiguous assignment.
+   if(detail.ambiguous&&r.type!=='?')continue;
+   if(!r.end||dist(origin,r.end)<EPS)continue;
+   for(const type of r.type==='?'?['M','V']:[opposite(r.type)]){
+    const updated=rays.map((ray,j)=>j===i?{...ray,type}:ray);
+    if(updated.some(ray=>!['M','V'].includes(ray.type)))continue;
+    if(Math.abs(updated.reduce((sum,ray)=>sum+(ray.type==='M'?1:-1),0))!==2)continue;
+    const partial=detail.kawasaki!=='pass';
+    if(!partial&&!locallyValid(updated))continue;
+    const a=line(origin,r.end,type);
+    candidates.push({...a,kind:'flip',...(partial?{partial:true}:{}),...(r.type==='?'?{resolvesOverlap:true}:{})});
+   }
   }
  }
- return {reason:candidates.length?'ready':'noSingle',candidates};
+ return {reason:candidates.length?(candidates.every(c=>c.partial)?'partial':'ready'):detail.ambiguous?'conflict':'noSingle',candidates};
 }
 // Hit the exact displayed candidate, including the segment interior and
 // its endpoint marker. Endpoints take priority. Do not select an arbitrary

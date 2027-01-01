@@ -1,10 +1,10 @@
-import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.4';
-import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.4';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.4';
-import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.4';
-import {prepareCreaseEdit,splitBoundaryIntersections} from './topology.js?v=2.9.4';
-import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.4';
-import {repairCandidates,repairImpact} from './repair.js?v=2.9.4';
+import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.5';
+import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.5';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.5';
+import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.5';
+import {prepareCreaseEdit,splitBoundaryIntersections} from './topology.js?v=2.9.5';
+import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.5';
+import {repairCandidates,repairImpact} from './repair.js?v=2.9.5';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.
@@ -57,7 +57,7 @@ export function currentGridDomains(all=false){
 }
 export const state={
  get paper(){return getPaper();},set paper(value){setPaper(value);},get papers(){return getPapers();},get paperGrids(){return getGrids();},get paperSettings(){return getSettings();},gridMode:'paper',preservePaperShape:true,get activePaperIndex(){return getPaperIndex();},gridExtended:false,allowOutside:true,
- lines:[], selected:new Set(), undo:[], redo:[], tool:'draw', attribute:'M', pending:null, marks:[], analysisModes:[], analysisReports:{}, repairSuggestions:false,
+ lines:[], selected:new Set(), undo:[], redo:[], tool:'draw', attribute:'M', pending:null, marks:[], analysisModes:[], analysisReports:{}, repairSuggestions:false, repairWidth:6,
  projectId:null, projectName:'無題', grid:16, showGrid:true, snap:true,
  autoSplit:false, overwriteLines:true, alternateFolds:true, angleParts:3, perpParts:3, showConstructionPoints:true, showVertices:true, snapVertices:true, snapGrid:true, snapLines:true, gridAlways:true, snapTolerance:12, snapPriority:"balanced", showSnapTarget:true, angleSnap:true, angleStep:45, snapTarget:null, inputMode:'auto', lastPenAt:-Infinity, penDown:false,
  rangeTypes:['M','V','U'], rangeExpand:false, rangeHit:'cross', rangeMode:'replace', rangeRevision:0, chainSameType:false, chainMode:"straight", moveRangeOnly:false,
@@ -138,10 +138,15 @@ export function currentRepairPlan(){
     overwrite:state.overwriteLines,autoSplit:state.autoSplit,boundaryEdges:edges});
    if(!edit.ok||!canChangeLines(edit.lines))continue;
    const after=checkTheorems(edit.lines,['M','K'],sheets,{sheetIndices:indices});
-   candidates.push({...candidate,impact:repairImpact(before,after)});
+   const local=after.M.details.find(d=>d.sheetIndex===detail.sheetIndex&&dist(d.point,detail.point)<=EPS);
+   // Simulate the actual overwrite/splitting, not just ideal ray attributes.
+   if(!local||local.maekawa!=='pass'||(!candidate.partial&&local.kawasaki!=='pass'))continue;
+   const partial=local.kawasaki!=='pass';
+   candidates.push({...candidate,partial,impact:repairImpact(before,after)});
   }
-  plan={reason:candidates.length?'ready':'noSingle',candidates};
+  plan={reason:candidates.length?(candidates.every(c=>c.partial)?'partial':'ready'):'noSingle',candidates};
  }
+ if(plan.reason==='noSingle'&&detail?.kawasaki==='fail'&&detail.degree%2===0)plan={...plan,reason:'needsGeometry'};
  repairPlanCache={report:cache.report,origin,settings:state.paperSettings,active:state.activePaperIndex,outside:state.allowOutside,overwrite:state.overwriteLines,autoSplit:state.autoSplit,plan};
  return plan;
 }

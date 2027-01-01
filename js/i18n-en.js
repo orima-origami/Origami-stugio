@@ -776,6 +776,11 @@ CP {0#}行目の線種または座標が不正です	Invalid line type or coordi
 交点・端点を指定してください	Choose an intersection or endpoint.
 交点・端点を選択しました	Vertex selected.
 候補を確定するには描画に切り替えて終点をタップしてください。	To apply a suggestion, switch to Draw and tap its endpoint.
+解消案線の太さ	Repair guide width
+前川定理のみを解消する山谷反転案です。川崎定理の違反は残ります。候補線または終点の丸印をタップして確定。	These fold reversals fix Maekawa only. Kawasaki violations remain. Tap a suggested line or its endpoint circle to apply it.
+山谷反転だけでは川崎定理を解消できません。折り線の追加・角度変更などが必要です。	Reversing folds alone cannot fix Kawasaki. Adding folds or changing their angles is required.
+前川定理を解消しました。川崎定理の違反は残っています。	Maekawa fixed. Kawasaki violations remain.
+山谷未確定の線をどちらに設定しても本数差を2にできません。	No assignment of the unresolved folds can make the mountain/valley count difference equal to 2.
 候補線または終点の丸印をタップして確定。半透明の破線は山谷反転案。	Tap a suggested crease or its endpoint circle to apply it. Translucent dashed lines suggest reversing a fold.
 半透明の橙・紫の丸：候補確定後に新たに発生する定理違反。	Translucent orange and purple circles: new theorem violations predicted after applying a suggestion.
 新たな定理違反の予測：なし（局所判定）	No new theorem violations predicted (local checks).

@@ -1,14 +1,14 @@
-import {setText} from './i18n.js?v=2.9.4';
+import {setText} from './i18n.js?v=2.9.5';
 // Pointer Events: pen and mouse are always allowed. Auto locks one-finger
 // editing while a pen is active and for a short interval after pen activity.
-import {state} from './state.js?v=2.9.4';
-import {dist,pt} from './geometry.js?v=2.9.4';
-import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool,longPressCopy} from './ui.js?v=2.9.4';
-import * as v from './view.js?v=2.9.4';
-import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.9.4';
-import {beginPaperDrag,previewPaperDrag,finishPaperDrag,passivePaperSelection} from './paper-tool.js?v=2.9.4';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.9.4';
-import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap,previewLongPressCopy,finishLongPressCopy,beginVertexDrag,previewVertexDrag,finishVertexDrag} from './tools.js?v=2.9.4';
+import {state} from './state.js?v=2.9.5';
+import {dist,pt} from './geometry.js?v=2.9.5';
+import {$,rangeSelectionActive,rangeSelectionTools,isPaperTool,longPressCopy} from './ui.js?v=2.9.5';
+import * as v from './view.js?v=2.9.5';
+import {beginMultiEndpointDrag,previewMultiEndpointDrag,finishMultiEndpointDrag} from './multi-tool.js?v=2.9.5';
+import {beginPaperDrag,previewPaperDrag,finishPaperDrag,passivePaperSelection} from './paper-tool.js?v=2.9.5';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.5';
+import {click,showPreview,rangePreview,rangeFinish,translationDragActive,beginTranslationDrag,previewTranslationDrag,finishTranslationDrag,translationDragTap,previewLongPressCopy,finishLongPressCopy,beginVertexDrag,previewVertexDrag,finishVertexDrag} from './tools.js?v=2.9.5';
 
 export const PEN_LOCK_MS=8000;
 export const COPY_HOLD_MS=400;
