@@ -776,4 +776,5 @@ CP {0#}行目の線種または座標が不正です	Invalid line type or coordi
 交点・端点を指定してください	Choose an intersection or endpoint.
 交点・端点を選択しました	Vertex selected.
 候補を確定するには描画に切り替えて終点をタップしてください。	To apply a suggestion, switch to Draw and tap its endpoint.
+候補線または終点の丸印をタップして確定。半透明の破線は山谷反転案。	Tap a suggested crease or its endpoint circle to apply it. Translucent dashed lines suggest reversing a fold.
 `;

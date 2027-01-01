@@ -1,16 +1,16 @@
-import {setText,captureStatic,setLanguage,getSourceText} from './i18n.js?v=2.9.2';
-import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.9.2';
-import {EDIT_TOOLS} from './edit-transform.js?v=2.9.2';
-import {state,history,enableAnalysis,clearAnalysis,changePaperSettings,toggleRepairSuggestions} from './state.js?v=2.9.2';
-import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.9.2';
-import * as v from './view.js?v=2.9.2';
-import * as t from './tools.js?v=2.9.2';
-import {setMultiCount} from './multi-tool.js?v=2.9.2';
-import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.9.2';
-import * as s from './storage.js?v=2.9.2';
-import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.9.2';
-import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.9.2';
-import {bindInput,inputStatus} from './input.js?v=2.9.2';
+import {setText,captureStatic,setLanguage,getSourceText} from './i18n.js?v=2.9.3';
+import {DEFAULT_FAVORITES,FAVORITE_TOOLS,LOUPE_ZOOMS,setFavorite,normalizeGridDivision,createDivisionWheel} from './workspace-ui.js?v=2.9.3';
+import {EDIT_TOOLS} from './edit-transform.js?v=2.9.3';
+import {state,history,enableAnalysis,clearAnalysis,changePaperSettings,toggleRepairSuggestions} from './state.js?v=2.9.3';
+import {$,status,bindPanels,isPaperTool,longPressCopy,labels,setOpenGroup} from './ui.js?v=2.9.3';
+import * as v from './view.js?v=2.9.3';
+import * as t from './tools.js?v=2.9.3';
+import {setMultiCount} from './multi-tool.js?v=2.9.3';
+import {MIN_PARTS,MAX_PARTS} from './multidivision.js?v=2.9.3';
+import * as s from './storage.js?v=2.9.3';
+import {showImportFile,showExportDialog,bindFileDialogs} from './file-dialog.js?v=2.9.3';
+import {applyPaperRect,resetPaper,unifyPaperGrid,previewPaperTransform,applyPaperTransform,selectPaperFromList,applyPaperDivision,pickPaperPivot,changePaperPivotMode} from './paper-tool.js?v=2.9.3';
+import {bindInput,inputStatus} from './input.js?v=2.9.3';
 captureStatic();setText($('status'),'起動中…');
 function theorem(mode){if(enableAnalysis(mode)){v.render();const panel=$('analysisPanel');if(panel){panel.open=true;if(!$('settings').hidden)panel.scrollIntoView?.({block:'nearest'});}status(mode==='both'?'両定理を判定しました':v.analysisText(mode));}}
 function toggleRepair(){

@@ -1,10 +1,10 @@
-import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.2';
-import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.2';
-import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.2';
-import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.2';
-import {splitBoundaryIntersections} from './topology.js?v=2.9.2';
-import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.2';
-import {repairCandidates} from './repair.js?v=2.9.2';
+import {DEFAULT_FAVORITES} from './workspace-ui.js?v=2.9.3';
+import {EPS,getPaper,setPaper,samePaper,getPapers,setPapers,getPaperIndex,selectPaperIndex,samePapers,normalizePapers,checkTheorems,boundary,sameLine,dist} from './geometry.js?v=2.9.3';
+import {defaultPaperGrids,normalizePaperGrids,sameGridSets,restrictGrids,gridDomainsFor} from './paper-grid.js?v=2.9.3';
+import {defaultPaperSettings,normalizePaperSettings,samePaperSettings,hasProtected,protectedMaterialUnchanged,protectedLine,pointVisible,visibleEntries} from './paper-settings.js?v=2.9.3';
+import {splitBoundaryIntersections} from './topology.js?v=2.9.3';
+import {pointBuckets,buildSpatialIndex,pointBox,around} from './spatial-index.js?v=2.9.3';
+import {repairCandidates} from './repair.js?v=2.9.3';
 export const copy=x=>JSON.parse(JSON.stringify(x));
 // Keep frame metadata tied to the exact immutable paper collection. Direct
 // geometry reset (e.g. old tests/new projects) starts with the original grid.

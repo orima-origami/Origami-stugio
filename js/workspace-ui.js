@@ -1,5 +1,5 @@
 // Workspace preferences and loupe geometry. No document geometry is changed.
-import {MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.2';
+import {MAX_GRID_DIVISION} from './paper-grid.js?v=2.9.3';
 export const DEFAULT_FAVORITES=Object.freeze(['draw','multi','move','vertexMove']);
 export const FAVORITE_TOOLS=Object.freeze(['draw','extend','bisector','angleMulti','perpBisector','perpMulti','perpendicular','parallel','divide','ratio','split','select','multi','typeSelect','chain','copy','move','mirror','rotate','rotateMove','vertexMove','mergePoint','delete','paperMove','paperCopy','paperRotate','paperScale','paperSplit','paperJoin','paperRect','paperEdge','paperVertex','paperInsert','paperRemove','pan']);
 export const LOUPE_ZOOMS=Object.freeze([2,3,4]);

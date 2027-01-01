@@ -1,6 +1,6 @@
 // Scope and SVG/PNG image generation are independent of the live editor DOM.
-import {SIZE,EPS,contentBounds,clipSegment,sameLine} from './geometry.js?v=2.9.2';
-import {defaultPaperGrids,gridDomainsFor,gridLines} from './paper-grid.js?v=2.9.2';
+import {SIZE,EPS,contentBounds,clipSegment,sameLine} from './geometry.js?v=2.9.3';
+import {defaultPaperGrids,gridDomainsFor,gridLines} from './paper-grid.js?v=2.9.3';
 
 const MAX_GRID_LINES=20000;
 const COLORS={M:'#e53935',V:'#2563eb',U:'#92979e',B:'#222222'};

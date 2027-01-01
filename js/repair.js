@@ -1,7 +1,7 @@
 // Exact single-crease local remedies. A solution at the chosen vertex
 // is NOT a proof of global flat-foldability or of the remote endpoint.
-import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.2';
-import {overlapLength} from './topology.js?v=2.9.2';
+import {EPS,KAWASAKI_TOLERANCE,pt,dist,sub,clip,line,lineDist,intersection,project,param} from './geometry.js?v=2.9.3';
+import {overlapLength} from './topology.js?v=2.9.3';
 const TAU=2*Math.PI;
 // A new ray in gap i splits it into x and gap(i)-x. Start the alternating
 // sum from the left bounding ray: sum = x + oppositeGapSum = pi.
@@ -74,13 +74,22 @@ export function repairCandidates(detail,paper,source,{allowFlip=true}={}){
  }
  return {reason:candidates.length?'ready':'noSingle',candidates};
 }
-// Hit testing is endpoint-only. Do not accept a tap nearer the start than
-// the candidate's end; ordinary two-point drawing remains available.
+// Hit the exact displayed candidate, including the segment interior and
+// its endpoint marker. Endpoints take priority. Do not select an arbitrary
+// ray where candidates share the start; short rays remain selectable via
+// their endpoints. The radius is in paper coordinates (fixed CSS hit area).
 export function pickRepairCandidate(candidates,raw,radius){
  let hit=null,best=radius;
  for(const candidate of candidates){
   const d=dist(raw,candidate.b);
   if(d<=best&&d<dist(raw,candidate.a)&&(!hit||d<best)){hit=candidate;best=d;}
+ }
+ if(hit)return hit;
+ for(const candidate of candidates){
+  const length=dist(candidate.a,candidate.b),t=param(raw,candidate);
+  if(t<=0||t>=1||t*length<=radius||dist(raw,candidate.a)<=radius)continue;
+  const d=lineDist(raw,candidate);
+  if(d<=best&&(!hit||d<best)){hit=candidate;best=d;}
  }
  return hit;
 }
