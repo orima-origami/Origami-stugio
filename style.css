@@ -10,7 +10,8 @@ main{display:flex;flex:1;min-height:0;position:relative}#tools,#settings{backgro
 #snapOptions{padding-left:8px;border-left:1px solid var(--border);}
 #snapOptions:has(input:disabled){opacity:.55;}
 #snapTolerance{width:100%;accent-color:var(--accent);margin:3px 0 6px;}
-#snapToleranceValue{float:right;color:var(--text);}
+#snapToleranceValue,#repairWidthValue{float:right;color:var(--text);}
+#repairWidth{width:100%;min-height:32px;accent-color:var(--blue);}
 .vertexLegend{display:flex;gap:9px;color:var(--muted);font-size:11px;flex-wrap:wrap;}
 .vertexLegend span{display:flex;align-items:center;gap:5px;}
 .vertexLegend i{display:inline-block;width:7px;height:7px;background:#364455;border-radius:50%;border:1px solid #a8b5c5;}
